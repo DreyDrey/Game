@@ -1,0 +1,1918 @@
+```html
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Chef Caos - Multiplayer Online</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #1a120d;
+      font-family: 'Fredoka', system-ui, -apple-system, sans-serif;
+      color: #fff8eb;
+    }
+
+    #app {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 45%, #3a2618 0%, #1a120d 100%);
+    }
+
+    /* Aviso discreto quando em modo retrato */
+    #portrait-banner {
+      display: none;
+      background: rgba(217, 119, 6, 0.92);
+      color: #fffbeb;
+      font-size: 12px;
+      font-weight: 600;
+      text-align: center;
+      padding: 4px 10px;
+      z-index: 25;
+      pointer-events: none;
+      letter-spacing: 0.2px;
+    }
+    @media (orientation: portrait) {
+      #portrait-banner {
+        display: block;
+      }
+    }
+
+    /* Painéis estilo madeira */
+    .wood-panel {
+      background: linear-gradient(180deg, #5c3a21 0%, #3d2413 100%);
+      border: 2px solid #8c5a32;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    }
+
+    /* Comandas */
+    .order-card {
+      background: #fffbeb;
+      color: #291c11;
+      border: 3px solid #d97706;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+      min-width: 118px;
+      max-width: 162px;
+    }
+    .order-card.urgent {
+      border-color: #ef4444;
+      animation: urgentPulse 0.55s infinite alternate;
+    }
+    @keyframes urgentPulse {
+      from { transform: scale(1); }
+      to { transform: scale(1.04); }
+    }
+
+    /* Área do Canvas */
+    #canvas-wrap {
+      position: relative;
+      flex: 1 1 auto;
+      min-height: 0;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 6px 12px 14px 12px;
+      overflow: hidden;
+    }
+
+    #game-canvas {
+      display: block;
+      border-radius: 16px;
+      border: 4px solid #754929;
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.65);
+      background: #2b211a;
+      touch-action: none;
+    }
+
+    .arcade-btn {
+      transition: transform 0.08s ease, filter 0.12s ease;
+      cursor: pointer;
+    }
+    .arcade-btn:active {
+      transform: translateY(2px) scale(0.96);
+    }
+
+    /* Controles fixos (sempre abaixo dos overlays z-index: 60) */
+    .joystick-zone {
+      position: fixed;
+      left: 20px;
+      bottom: 20px;
+      z-index: 20;
+      touch-action: none;
+      opacity: 0.85;
+      transition: opacity 0.15s ease;
+    }
+    .joystick-zone:active {
+      opacity: 1;
+    }
+    .joystick-base {
+      position: relative;
+      width: 112px;
+      height: 112px;
+      border-radius: 9999px;
+      background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.22), rgba(20, 14, 10, 0.68));
+      border: 3px solid rgba(251, 191, 36, 0.72);
+      box-shadow: inset 0 6px 14px rgba(0, 0, 0, 0.55), 0 8px 20px rgba(0, 0, 0, 0.45);
+      touch-action: none;
+    }
+    .joystick-knob {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 48px;
+      height: 48px;
+      margin-left: -24px;
+      margin-top: -24px;
+      border-radius: 9999px;
+      background: radial-gradient(circle at 35% 30%, #fef08a, #f59e0b 65%, #b45309);
+      border: 3px solid #fffbeb;
+      box-shadow: 0 6px 12px rgba(0, 0, 0, 0.5);
+      transform: translate(0px, 0px);
+      transition: transform 0.08s ease-out;
+      pointer-events: none;
+    }
+    .joystick-knob.dragging {
+      transition: none;
+    }
+
+    .action-zone {
+      position: fixed;
+      right: 24px;
+      bottom: 24px;
+      z-index: 20;
+      touch-action: none;
+      opacity: 0.88;
+    }
+    .action-zone:active {
+      opacity: 1;
+    }
+
+    /* Overlays com z-index acima de tudo e pointer-events explícitos */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(16, 11, 8, 0.84);
+      backdrop-filter: blur(5px);
+      padding: 14px;
+      pointer-events: auto;
+    }
+    .overlay.hidden {
+      display: none !important;
+      pointer-events: none !important;
+    }
+
+    @media (max-height: 460px) {
+      .joystick-base { width: 96px; height: 96px; }
+      .joystick-knob { width: 40px; height: 40px; margin-left: -20px; margin-top: -20px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="portrait-banner">
+      📱 Gire o celular para o modo paisagem para uma experiência ainda melhor!
+    </div>
+
+    <!-- HUD Superior -->
+    <header id="hud" class="w-full px-3 pt-2 pb-1 flex items-center justify-between gap-2 shrink-0 z-10">
+      <div id="orders-container" class="flex items-center gap-2 overflow-x-auto flex-1 min-w-0 py-0.5">
+        <!-- Comandas via JS -->
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div id="mp-badge" class="hidden wood-panel rounded-xl px-2 py-1 text-[10px] sm:text-xs font-bold flex items-center gap-1">
+          <span id="mp-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span id="mp-label">SOLO</span>
+        </div>
+
+        <div class="wood-panel rounded-xl px-2.5 py-1 flex items-center gap-1.5">
+          <span class="text-base">⭐</span>
+          <div class="leading-none">
+            <div class="text-[9px] uppercase text-amber-200 font-semibold">Pontos</div>
+            <div id="score-display" class="text-sm sm:text-base font-bold">0</div>
+          </div>
+        </div>
+
+        <div class="wood-panel rounded-xl px-2.5 py-1 flex items-center gap-1.5">
+          <span class="text-base">⏱️</span>
+          <div class="leading-none">
+            <div class="text-[9px] uppercase text-amber-200 font-semibold">Tempo</div>
+            <div id="timer-display" class="text-sm sm:text-base font-bold">03:00</div>
+          </div>
+        </div>
+
+        <button id="toggle-joystick-btn" type="button" title="Mostrar/Ocultar Joystick" aria-pressed="true"
+          class="arcade-btn wood-panel rounded-xl p-2 text-base leading-none">
+          🕹️
+        </button>
+
+        <button id="pause-btn" type="button" title="Pausar (P)"
+          class="arcade-btn wood-panel rounded-xl p-2 text-base leading-none">
+          ⏸️
+        </button>
+      </div>
+    </header>
+
+    <!-- Área Central do Jogo -->
+    <main id="canvas-wrap">
+      <canvas id="game-canvas"></canvas>
+    </main>
+
+    <!-- Joystick Analógico Virtual -->
+    <div id="joystick-zone" class="joystick-zone">
+      <div id="joystick-base" class="joystick-base" role="application" aria-label="Joystick analógico virtual">
+        <div id="joystick-knob" class="joystick-knob"></div>
+      </div>
+    </div>
+
+    <!-- Botão de Ação -->
+    <div id="action-zone" class="action-zone">
+      <button id="action-btn" type="button"
+        class="arcade-btn w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-gradient-to-b from-emerald-400 to-emerald-600 border-4 border-emerald-200 shadow-2xl flex flex-col items-center justify-center text-white font-bold">
+        <span class="text-2xl leading-none">✋</span>
+        <span class="text-xs sm:text-sm tracking-wide mt-0.5">AÇÃO</span>
+      </button>
+    </div>
+
+    <!-- Overlay: Tela Inicial -->
+    <div id="start-overlay" class="overlay">
+      <div class="wood-panel rounded-3xl p-4 sm:p-6 max-w-2xl w-full text-center max-h-[95vh] overflow-y-auto">
+        <div class="flex items-center justify-center gap-2 mb-1">
+          <span class="text-3xl sm:text-4xl">👨‍🍳</span>
+          <h1 class="text-3xl sm:text-5xl font-bold tracking-wide text-amber-300 drop-shadow">
+            CHEF CAOS
+          </h1>
+          <span class="text-3xl sm:text-4xl">🔥</span>
+        </div>
+        <p class="text-xs sm:text-sm text-amber-100 mb-3">
+          Cozinha frenética em paisagem! Jogue solo ou online com um amigo via link.
+        </p>
+
+        <!-- Menu Principal -->
+        <div id="menu-main">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4 text-left">
+            <div class="bg-amber-50 text-amber-950 rounded-xl p-2 border-2 border-amber-500">
+              <div class="font-bold text-xs sm:text-sm">X-Simples</div>
+              <div class="text-[11px] text-amber-800">Pão + Carne Grelhada</div>
+            </div>
+            <div class="bg-amber-50 text-amber-950 rounded-xl p-2 border-2 border-amber-500">
+              <div class="font-bold text-xs sm:text-sm">X-Salada</div>
+              <div class="text-[11px] text-amber-800">Pão + Carne + Alface Pic.</div>
+            </div>
+            <div class="bg-amber-50 text-amber-950 rounded-xl p-2 border-2 border-amber-500">
+              <div class="font-bold text-xs sm:text-sm">X-Tomate</div>
+              <div class="text-[11px] text-amber-800">Pão + Carne + Tomate Fat.</div>
+            </div>
+            <div class="bg-amber-50 text-amber-950 rounded-xl p-2 border-2 border-amber-500">
+              <div class="font-bold text-xs sm:text-sm">X-Tudo</div>
+              <div class="text-[11px] text-amber-800">Pão + Carne + Alface + Tomate</div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <button id="start-btn" type="button"
+              class="arcade-btn px-4 py-3 rounded-2xl bg-gradient-to-b from-emerald-400 to-emerald-600 hover:from-emerald-300 hover:to-emerald-500 border-b-4 border-emerald-900 text-white text-base sm:text-lg font-bold shadow-xl">
+              ▶️ JOGAR SOLO
+            </button>
+
+            <button id="host-btn" type="button"
+              class="arcade-btn px-4 py-3 rounded-2xl bg-gradient-to-b from-rose-400 to-rose-600 hover:from-rose-300 hover:to-rose-500 border-b-4 border-rose-900 text-white text-base sm:text-lg font-bold shadow-xl">
+              👑 CRIAR SALA (HOST)
+            </button>
+
+            <button id="open-join-btn" type="button"
+              class="arcade-btn px-4 py-3 rounded-2xl bg-gradient-to-b from-sky-400 to-sky-600 hover:from-sky-300 hover:to-sky-500 border-b-4 border-sky-900 text-white text-base sm:text-lg font-bold shadow-xl">
+              🤝 ENTRAR NA SALA
+            </button>
+          </div>
+        </div>
+
+        <!-- Painel: Criar Sala (Host) -->
+        <div id="menu-host" class="hidden bg-black/30 rounded-2xl p-4 border border-amber-500/40">
+          <div class="text-xs uppercase tracking-wider text-amber-200 font-semibold">Código da Sala</div>
+          <div id="room-code-display" class="text-4xl sm:text-5xl font-bold tracking-widest text-amber-300 my-1">----</div>
+          <div id="host-status" class="text-sm text-amber-100 mb-3">Preparando sala online...</div>
+
+          <div class="flex flex-wrap items-center justify-center gap-2 mb-3">
+            <button id="copy-link-btn" type="button"
+              class="arcade-btn px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 border-b-4 border-amber-800 text-white text-sm font-bold">
+              📋 COPIAR LINK
+            </button>
+            <button id="host-start-btn" type="button" disabled
+              class="arcade-btn px-5 py-2 rounded-xl bg-emerald-500 disabled:opacity-45 disabled:cursor-not-allowed border-b-4 border-emerald-800 text-white text-sm font-bold">
+              🚀 INICIAR PARTIDA
+            </button>
+            <button id="host-back-btn" type="button"
+              class="arcade-btn px-4 py-2 rounded-xl bg-stone-600 hover:bg-stone-500 border-b-4 border-stone-800 text-white text-sm font-bold">
+              ⬅️ VOLTAR
+            </button>
+          </div>
+          <div id="copy-feedback" class="text-xs text-emerald-300 h-4"></div>
+        </div>
+
+        <!-- Painel: Entrar na Sala (Guest) -->
+        <div id="menu-join" class="hidden bg-black/30 rounded-2xl p-4 border border-sky-400/40">
+          <div class="text-xs uppercase tracking-wider text-sky-200 font-semibold mb-2">Digite o código de 4 caracteres</div>
+          <div class="flex flex-wrap items-center justify-center gap-2 mb-3">
+            <input id="join-code-input" type="text" maxlength="4" placeholder="EX: A7K2"
+              class="w-36 text-center uppercase text-2xl font-bold tracking-widest px-3 py-2 rounded-xl bg-amber-50 text-amber-950 border-2 border-sky-400 focus:outline-none focus:border-amber-400" />
+            <button id="join-connect-btn" type="button"
+              class="arcade-btn px-5 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 border-b-4 border-sky-800 text-white text-base font-bold">
+              🔌 CONECTAR
+            </button>
+            <button id="join-back-btn" type="button"
+              class="arcade-btn px-4 py-2.5 rounded-xl bg-stone-600 hover:bg-stone-500 border-b-4 border-stone-800 text-white text-sm font-bold">
+              ⬅️ VOLTAR
+            </button>
+          </div>
+          <div id="join-status" class="text-sm text-amber-100 h-5"></div>
+        </div>
+
+        <div id="gamepad-badge" class="mt-3 text-[11px] text-amber-200/85">
+          🕹️ Joystick/Touch • ⌨️ WASD/Setas + Espaço/Enter • 🎮 Gamepad opcional
+        </div>
+      </div>
+    </div>
+
+    <!-- Overlay: Pausa -->
+    <div id="pause-overlay" class="overlay hidden">
+      <div class="wood-panel rounded-3xl p-6 max-w-xs w-full text-center">
+        <div class="text-4xl mb-2">⏸️</div>
+        <h2 class="text-3xl font-bold text-amber-300 mb-4">PAUSADO</h2>
+        <div class="flex flex-col gap-3">
+          <button id="resume-btn" type="button"
+            class="arcade-btn w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 border-b-4 border-emerald-800 text-white font-bold text-lg">
+            ▶️ CONTINUAR
+          </button>
+          <button id="restart-pause-btn" type="button"
+            class="arcade-btn w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 border-b-4 border-amber-800 text-white font-bold text-lg">
+            🔄 REINICIAR
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Overlay: Fim de Jogo -->
+    <div id="gameover-overlay" class="overlay hidden">
+      <div class="wood-panel rounded-3xl p-6 max-w-sm w-full text-center">
+        <div class="text-5xl mb-2">🏆</div>
+        <h2 class="text-3xl font-bold text-amber-300 mb-1">FIM DO EXPEDIENTE!</h2>
+        <p class="text-amber-100 text-sm mb-4">Confira o resultado da sua cozinha:</p>
+
+        <div class="grid grid-cols-2 gap-3 mb-5">
+          <div class="bg-black/30 rounded-2xl p-3">
+            <div class="text-xs text-amber-200 uppercase">Pontos</div>
+            <div id="final-score" class="text-3xl font-bold text-white">0</div>
+          </div>
+          <div class="bg-black/30 rounded-2xl p-3">
+            <div class="text-xs text-amber-200 uppercase">Entregas</div>
+            <div id="final-delivered" class="text-3xl font-bold text-emerald-300">0</div>
+          </div>
+        </div>
+
+        <button id="play-again-btn" type="button"
+          class="arcade-btn w-full py-3.5 rounded-2xl bg-gradient-to-b from-emerald-400 to-emerald-600 border-b-4 border-emerald-900 text-white text-xl font-bold">
+          🔄 JOGAR NOVAMENTE
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // =======================================================================
+      // ÁUDIO VIA WEB AUDIO API (nunca trava o jogo)
+      // =======================================================================
+      const Sound = {
+        ctx: null,
+        init() {
+          try {
+            if (!this.ctx) {
+              const AudioCtx = window.AudioContext || window.webkitAudioContext;
+              if (AudioCtx) this.ctx = new AudioCtx();
+            }
+            if (this.ctx && this.ctx.state === 'suspended') {
+              this.ctx.resume().catch(() => {});
+            }
+          } catch (_) {
+            this.ctx = null;
+          }
+        },
+        beep(freq, duration = 0.09, type = 'triangle', vol = 0.08, endFreq = null) {
+          try {
+            if (!this.ctx || this.ctx.state !== 'running') return;
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, now);
+            if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, now + duration);
+            gain.gain.setValueAtTime(vol, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + duration);
+          } catch (_) {}
+        },
+        pickup()  { this.beep(420, 0.07, 'sine', 0.08, 620); },
+        drop()    { this.beep(300, 0.07, 'sine', 0.07, 190); },
+        chop()    { this.beep(240, 0.05, 'square', 0.04, 120); },
+        sizzle()  { this.beep(520, 0.06, 'sawtooth', 0.03, 460); },
+        deliver() {
+          this.beep(523, 0.1, 'triangle', 0.1, 784);
+          setTimeout(() => this.beep(784, 0.14, 'triangle', 0.1, 1046), 80);
+        },
+        burn()    { this.beep(180, 0.24, 'sawtooth', 0.09, 90); },
+        error()   { this.beep(210, 0.12, 'square', 0.06, 145); }
+      };
+
+      // =======================================================================
+      // CARREGAMENTO DINÂMICO E NÃO-BLOQUEANTE DO PEERJS
+      // =======================================================================
+      let peerJsPromise = null;
+      function loadPeerJS() {
+        if (typeof window.Peer !== 'undefined') return Promise.resolve(window.Peer);
+        if (peerJsPromise) return peerJsPromise;
+        peerJsPromise = new Promise((resolve, reject) => {
+          try {
+            const script = document.createElement('script');
+            script.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
+            script.async = true;
+            script.onload = () => {
+              if (typeof window.Peer !== 'undefined') resolve(window.Peer);
+              else reject(new Error('PeerJS não ficou disponível após carregar.'));
+            };
+            script.onerror = () => {
+              peerJsPromise = null;
+              reject(new Error('Falha ao baixar PeerJS. Verifique sua internet.'));
+            };
+            document.head.appendChild(script);
+          } catch (err) {
+            peerJsPromise = null;
+            reject(err);
+          }
+        });
+        return peerJsPromise;
+      }
+
+      // =======================================================================
+      // CONSTANTES DA COZINHA (GRID 13x7 PAISAGEM)
+      // =======================================================================
+      const COLS = 13;
+      const ROWS = 7;
+
+      const TILE = {
+        FLOOR: 'floor',
+        COUNTER: 'counter',
+        CRATE_BUN: 'crate_bun',
+        CRATE_MEAT: 'crate_meat',
+        CRATE_LETTUCE: 'crate_lettuce',
+        CRATE_TOMATO: 'crate_tomato',
+        CHOP: 'chop',
+        STOVE: 'stove',
+        PLATES: 'plates',
+        TRASH: 'trash',
+        DELIVER: 'deliver'
+      };
+
+      const RECIPES = [
+        { name: 'X-Simples', needs: ['bun', 'meat_cooked'], points: 60, time: 40, badges: ['Pão', 'Carne'] },
+        { name: 'X-Salada',  needs: ['bun', 'meat_cooked', 'lettuce_chopped'], points: 85, time: 48, badges: ['Pão', 'Carne', 'Alface'] },
+        { name: 'X-Tomate',  needs: ['bun', 'meat_cooked', 'tomato_chopped'], points: 85, time: 48, badges: ['Pão', 'Carne', 'Tomate'] },
+        { name: 'X-Tudo',    needs: ['bun', 'meat_cooked', 'lettuce_chopped', 'tomato_chopped'], points: 120, time: 58, badges: ['Pão', 'Carne', 'Alface', 'Tomate'] }
+      ];
+
+      // =======================================================================
+      // REFERÊNCIAS DOM
+      // =======================================================================
+      const canvas = document.getElementById('game-canvas');
+      const ctx = canvas.getContext('2d');
+      const canvasWrap = document.getElementById('canvas-wrap');
+      const ordersContainer = document.getElementById('orders-container');
+      const scoreDisplay = document.getElementById('score-display');
+      const timerDisplay = document.getElementById('timer-display');
+
+      const startOverlay = document.getElementById('start-overlay');
+      const pauseOverlay = document.getElementById('pause-overlay');
+      const gameoverOverlay = document.getElementById('gameover-overlay');
+      const finalScoreEl = document.getElementById('final-score');
+      const finalDeliveredEl = document.getElementById('final-delivered');
+
+      const startBtn = document.getElementById('start-btn');
+      const hostBtn = document.getElementById('host-btn');
+      const openJoinBtn = document.getElementById('open-join-btn');
+      const menuMain = document.getElementById('menu-main');
+      const menuHost = document.getElementById('menu-host');
+      const menuJoin = document.getElementById('menu-join');
+      const roomCodeDisplay = document.getElementById('room-code-display');
+      const hostStatusEl = document.getElementById('host-status');
+      const copyLinkBtn = document.getElementById('copy-link-btn');
+      const hostStartBtn = document.getElementById('host-start-btn');
+      const hostBackBtn = document.getElementById('host-back-btn');
+      const copyFeedbackEl = document.getElementById('copy-feedback');
+      const joinCodeInput = document.getElementById('join-code-input');
+      const joinConnectBtn = document.getElementById('join-connect-btn');
+      const joinBackBtn = document.getElementById('join-back-btn');
+      const joinStatusEl = document.getElementById('join-status');
+      const mpBadge = document.getElementById('mp-badge');
+      const mpDot = document.getElementById('mp-dot');
+      const mpLabel = document.getElementById('mp-label');
+
+      const pauseBtn = document.getElementById('pause-btn');
+      const resumeBtn = document.getElementById('resume-btn');
+      const restartPauseBtn = document.getElementById('restart-pause-btn');
+      const playAgainBtn = document.getElementById('play-again-btn');
+      const toggleJoystickBtn = document.getElementById('toggle-joystick-btn');
+      const joystickZone = document.getElementById('joystick-zone');
+      const joystickBase = document.getElementById('joystick-base');
+      const joystickKnob = document.getElementById('joystick-knob');
+      const actionBtn = document.getElementById('action-btn');
+      const gamepadBadge = document.getElementById('gamepad-badge');
+
+      // =======================================================================
+      // ESTADO DO JOGO
+      // =======================================================================
+      let tileSize = 56;
+      let gameState = 'menu'; // 'menu' | 'playing' | 'paused' | 'gameover'
+      let score = 0;
+      let deliveredCount = 0;
+      let timeLeft = 180;
+      let orderTimer = 0;
+      let orderIdCounter = 1;
+      let orders = [];
+      let grid = [];
+      let floatingTexts = [];
+      let smokeParticles = [];
+      let lastTime = 0;
+
+      const ROOM_PREFIX = 'chefcaos-v3-';
+      let netMode = 'solo'; // 'solo' | 'host' | 'guest'
+      let peer = null;
+      let conn = null;
+      let roomCode = '';
+      let p2Connected = false;
+      let netSendTimer = 0;
+
+      const remoteInput = {
+        dx: 0,
+        dy: 0,
+        actionHeld: false,
+        actionPressed: false
+      };
+
+      const player = {
+        x: 5.5,
+        y: 2.0,
+        dirX: 0,
+        dirY: 1,
+        speed: 4.8,
+        held: null,
+        animPhase: 0,
+        chopping: false
+      };
+
+      const player2 = {
+        x: 7.5,
+        y: 2.0,
+        dirX: 0,
+        dirY: 1,
+        speed: 4.8,
+        held: null,
+        animPhase: 0,
+        chopping: false
+      };
+
+      const keys = {};
+      let actionPressed = false;
+      let actionHeld = false;
+      let virtualJoystickVisible = true;
+
+      const joystick = {
+        active: false,
+        pointerId: null,
+        dx: 0,
+        dy: 0,
+        deadzone: 0.14
+      };
+
+      const gamepad = {
+        connected: false,
+        dx: 0,
+        dy: 0,
+        actionHeld: false,
+        pausePressed: false
+      };
+
+      // =======================================================================
+      // INICIALIZAÇÃO DO MAPA 13x7 (PAISAGEM)
+      // =======================================================================
+      function initGrid() {
+        grid = [];
+        for (let r = 0; r < ROWS; r++) {
+          const row = [];
+          for (let c = 0; c < COLS; c++) {
+            let type = TILE.FLOOR;
+            if (r === 0 || r === ROWS - 1 || c === 0 || c === COLS - 1) {
+              type = TILE.COUNTER;
+            }
+            row.push({ type, item: null, progress: 0, burnProgress: 0, warned: false });
+          }
+          grid.push(row);
+        }
+
+        // Topo: Tábuas, Chapas e Entrega
+        grid[0][3].type = TILE.CHOP;
+        grid[0][4].type = TILE.CHOP;
+        grid[0][6].type = TILE.STOVE;
+        grid[0][7].type = TILE.STOVE;
+        grid[0][9].type = TILE.DELIVER;
+        grid[0][10].type = TILE.DELIVER;
+
+        // Base: Ingredientes, Pratos e Lixeira
+        grid[6][2].type = TILE.CRATE_BUN;
+        grid[6][4].type = TILE.CRATE_MEAT;
+        grid[6][6].type = TILE.CRATE_LETTUCE;
+        grid[6][8].type = TILE.CRATE_TOMATO;
+        grid[6][10].type = TILE.PLATES;
+        grid[6][11].type = TILE.TRASH;
+
+        // Ilha central de montagem
+        grid[3][5].type = TILE.COUNTER;
+        grid[3][6].type = TILE.COUNTER;
+        grid[3][7].type = TILE.COUNTER;
+        grid[3][6].item = { kind: 'plate', ingredients: [] };
+      }
+
+      function isSolid(col, row) {
+        if (col < 0 || col >= COLS || row < 0 || row >= ROWS) return true;
+        return grid[row][col].type !== TILE.FLOOR;
+      }
+
+      function resizeCanvas() {
+        const rect = canvasWrap.getBoundingClientRect();
+        const availW = Math.max(260, rect.width - 24);
+        const availH = Math.max(160, rect.height - 20);
+        tileSize = Math.max(24, Math.floor(Math.min(availW / COLS, availH / ROWS)));
+
+        const cssW = tileSize * COLS;
+        const cssH = tileSize * ROWS;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        canvas.style.width = `${cssW}px`;
+        canvas.style.height = `${cssH}px`;
+        canvas.width = Math.floor(cssW * dpr);
+        canvas.height = Math.floor(cssH * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function addFeedback(text, col, row, color = '#fffbeb') {
+        floatingTexts.push({ text, x: col + 0.5, y: row + 0.35, color, life: 1.25 });
+      }
+
+      function updateHud() {
+        if (scoreDisplay) scoreDisplay.textContent = String(score);
+        if (timerDisplay) {
+          const secs = Math.max(0, Math.ceil(timeLeft));
+          const m = String(Math.floor(secs / 60)).padStart(2, '0');
+          const s = String(secs % 60).padStart(2, '0');
+          timerDisplay.textContent = `${m}:${s}`;
+        }
+      }
+
+      function spawnOrder() {
+        if (orders.length >= 4) return;
+        const tpl = RECIPES[Math.floor(Math.random() * RECIPES.length)];
+        orders.push({
+          id: orderIdCounter++,
+          name: tpl.name,
+          needs: [...tpl.needs],
+          badges: [...tpl.badges],
+          points: tpl.points,
+          maxTime: tpl.time,
+          remaining: tpl.time
+        });
+        renderOrders();
+      }
+
+      function renderOrders() {
+        if (!ordersContainer) return;
+        ordersContainer.innerHTML = '';
+        for (const o of orders) {
+          const pct = Math.max(0, Math.min(100, (o.remaining / o.maxTime) * 100));
+          const card = document.createElement('div');
+          card.className = `order-card rounded-xl px-2.5 py-1.5 shrink-0 ${pct < 30 ? 'urgent' : ''}`;
+          const barColor = pct > 55 ? 'bg-emerald-500' : pct > 30 ? 'bg-amber-500' : 'bg-red-500';
+          card.innerHTML = `
+            <div class="flex items-center justify-between gap-1 text-[11px] font-bold leading-tight">
+              <span>${o.name}</span>
+              <span class="text-amber-700">+${o.points}</span>
+            </div>
+            <div class="flex flex-wrap gap-1 mt-1">
+              ${o.badges.map(b => `<span class="text-[9px] bg-amber-100 text-amber-900 border border-amber-300 rounded px-1">${b}</span>`).join('')}
+            </div>
+            <div class="w-full h-1.5 bg-amber-200 rounded-full mt-1.5 overflow-hidden">
+              <div class="h-full ${barColor}" style="width:${pct.toFixed(0)}%"></div>
+            </div>
+          `;
+          ordersContainer.appendChild(card);
+        }
+      }
+
+      // =======================================================================
+      // LÓGICA DE INTERAÇÃO E INGREDIENTES
+      // =======================================================================
+      function getTargetCell(p) {
+        const tx = Math.floor(p.x + p.dirX * 0.72);
+        const ty = Math.floor(p.y + p.dirY * 0.72);
+        if (tx < 0 || tx >= COLS || ty < 0 || ty >= ROWS) return null;
+        if (grid[ty][tx].type === TILE.FLOOR) return null;
+        return { col: tx, row: ty, cell: grid[ty][tx] };
+      }
+
+      function validateIngredientForPlate(plate, itemKind, col, row) {
+        if (!plate || plate.kind !== 'plate') return false;
+        if (itemKind === 'meat_raw') {
+          Sound.error();
+          addFeedback('Grelhe a carne!', col, row, '#fbbf24');
+          return false;
+        }
+        if (itemKind === 'meat_burnt') {
+          Sound.error();
+          addFeedback('Queimou! Lixo!', col, row, '#f87171');
+          return false;
+        }
+        if (itemKind === 'lettuce_raw') {
+          Sound.error();
+          addFeedback('Corte a alface!', col, row, '#fbbf24');
+          return false;
+        }
+        if (itemKind === 'tomato_raw') {
+          Sound.error();
+          addFeedback('Corte o tomate!', col, row, '#fbbf24');
+          return false;
+        }
+        const allowed = ['bun', 'meat_cooked', 'lettuce_chopped', 'tomato_chopped'];
+        if (!allowed.includes(itemKind)) {
+          Sound.error();
+          return false;
+        }
+        if (plate.ingredients.includes(itemKind)) {
+          Sound.error();
+          addFeedback('Já tem no prato!', col, row, '#fcd34d');
+          return false;
+        }
+        return true;
+      }
+
+      function handleActionPress(p) {
+        const target = getTargetCell(p);
+        if (!target) return;
+        const { cell, col, row } = target;
+
+        if (cell.type === TILE.TRASH) {
+          if (p.held) {
+            p.held = null;
+            Sound.drop();
+            addFeedback('Descartado!', col, row, '#fca5a5');
+          }
+          return;
+        }
+
+        if (cell.type === TILE.DELIVER) {
+          if (p.held && p.held.kind === 'plate') {
+            deliverPlate(p.held, col, row);
+            p.held = null;
+          } else {
+            Sound.error();
+            addFeedback('Use um prato!', col, row, '#fca5a5');
+          }
+          return;
+        }
+
+        if (!p.held) {
+          if (cell.type === TILE.CRATE_BUN)     { p.held = { kind: 'bun' }; Sound.pickup(); return; }
+          if (cell.type === TILE.CRATE_MEAT)    { p.held = { kind: 'meat_raw' }; Sound.pickup(); return; }
+          if (cell.type === TILE.CRATE_LETTUCE) { p.held = { kind: 'lettuce_raw' }; Sound.pickup(); return; }
+          if (cell.type === TILE.CRATE_TOMATO)  { p.held = { kind: 'tomato_raw' }; Sound.pickup(); return; }
+          if (cell.type === TILE.PLATES)        { p.held = { kind: 'plate', ingredients: [] }; Sound.pickup(); return; }
+        }
+
+        if (cell.type === TILE.STOVE) {
+          if (!p.held && cell.item) {
+            p.held = cell.item;
+            cell.item = null;
+            cell.progress = 0;
+            cell.burnProgress = 0;
+            cell.warned = false;
+            Sound.pickup();
+            return;
+          }
+          if (p.held && !cell.item) {
+            if (p.held.kind === 'meat_raw') {
+              cell.item = p.held;
+              p.held = null;
+              cell.progress = 0;
+              cell.burnProgress = 0;
+              cell.warned = false;
+              Sound.sizzle();
+              return;
+            }
+            Sound.error();
+            addFeedback('Só carne crua!', col, row, '#fca5a5');
+            return;
+          }
+          Sound.error();
+          return;
+        }
+
+        if (cell.type === TILE.CHOP && p.held && !cell.item) {
+          if (p.held.kind === 'lettuce_raw' || p.held.kind === 'tomato_raw') {
+            cell.item = p.held;
+            p.held = null;
+            cell.progress = 0;
+            Sound.drop();
+            return;
+          }
+          Sound.error();
+          addFeedback('Só legumes inteiros!', col, row, '#fca5a5');
+          return;
+        }
+
+        if (!p.held && cell.item) {
+          p.held = cell.item;
+          cell.item = null;
+          cell.progress = 0;
+          Sound.pickup();
+          return;
+        }
+
+        if (p.held) {
+          if (!cell.item) {
+            cell.item = p.held;
+            p.held = null;
+            cell.progress = 0;
+            Sound.drop();
+            return;
+          }
+          if (cell.item.kind === 'plate') {
+            if (validateIngredientForPlate(cell.item, p.held.kind, col, row)) {
+              cell.item.ingredients.push(p.held.kind);
+              p.held = null;
+              Sound.pickup();
+              addFeedback('+1 no prato', col, row, '#86efac');
+            }
+            return;
+          }
+          if (p.held.kind === 'plate') {
+            if (validateIngredientForPlate(p.held, cell.item.kind, col, row)) {
+              p.held.ingredients.push(cell.item.kind);
+              cell.item = null;
+              Sound.pickup();
+              addFeedback('+1 no prato', col, row, '#86efac');
+            }
+            return;
+          }
+          Sound.error();
+          addFeedback('Coloque num prato!', col, row, '#fcd34d');
+        }
+      }
+
+      function deliverPlate(plate, col, row) {
+        const sortedPlate = [...plate.ingredients].sort().join(',');
+        const idx = orders.findIndex(o => [...o.needs].sort().join(',') === sortedPlate);
+
+        if (idx !== -1) {
+          const order = orders[idx];
+          const bonus = Math.round((order.remaining / order.maxTime) * 25);
+          const earned = order.points + bonus;
+          score += earned;
+          deliveredCount++;
+          orders.splice(idx, 1);
+          Sound.deliver();
+          addFeedback(`+${earned} pts!`, col, row, '#86efac');
+          renderOrders();
+          updateHud();
+        } else {
+          score = Math.max(0, score - 10);
+          Sound.error();
+          addFeedback('Pedido errado!', col, row, '#fca5a5');
+          updateHud();
+        }
+      }
+
+      // =======================================================================
+      // MOVIMENTAÇÃO E UPDATE
+      // =======================================================================
+      function getLocalMoveInput() {
+        let mx = 0;
+        let my = 0;
+        if (joystick.active) {
+          mx = joystick.dx;
+          my = joystick.dy;
+        } else if (gamepad.connected && (Math.abs(gamepad.dx) > 0 || Math.abs(gamepad.dy) > 0)) {
+          mx = gamepad.dx;
+          my = gamepad.dy;
+        } else {
+          if (keys['ArrowUp'] || keys['KeyW']) my -= 1;
+          if (keys['ArrowDown'] || keys['KeyS']) my += 1;
+          if (keys['ArrowLeft'] || keys['KeyA']) mx -= 1;
+          if (keys['ArrowRight'] || keys['KeyD']) mx += 1;
+        }
+        return { mx, my };
+      }
+
+      function moveChef(p, mx, my, dt) {
+        if (mx === 0 && my === 0) return;
+        const len = Math.hypot(mx, my);
+        const nx = mx / len;
+        const ny = my / len;
+        const speedFactor = Math.min(1, len);
+
+        p.dirX = nx;
+        p.dirY = ny;
+        p.animPhase += dt * (8 + 6 * speedFactor);
+
+        const r = 0.27;
+        const step = p.speed * speedFactor * dt;
+
+        const nextX = p.x + nx * step;
+        if (
+          !isSolid(Math.floor(nextX - r), Math.floor(p.y - r)) &&
+          !isSolid(Math.floor(nextX + r), Math.floor(p.y - r)) &&
+          !isSolid(Math.floor(nextX - r), Math.floor(p.y + r)) &&
+          !isSolid(Math.floor(nextX + r), Math.floor(p.y + r))
+        ) {
+          p.x = nextX;
+        }
+
+        const nextY = p.y + ny * step;
+        if (
+          !isSolid(Math.floor(p.x - r), Math.floor(nextY - r)) &&
+          !isSolid(Math.floor(p.x + r), Math.floor(nextY - r)) &&
+          !isSolid(Math.floor(p.x - r), Math.floor(nextY + r)) &&
+          !isSolid(Math.floor(p.x + r), Math.floor(nextY + r))
+        ) {
+          p.y = nextY;
+        }
+      }
+
+      function processChop(p, holdingAction, dt) {
+        p.chopping = false;
+        if (!holdingAction || p.held) return;
+        const target = getTargetCell(p);
+        if (target && target.cell.type === TILE.CHOP && target.cell.item) {
+          const k = target.cell.item.kind;
+          if (k === 'lettuce_raw' || k === 'tomato_raw') {
+            p.chopping = true;
+            target.cell.progress += dt * 0.78;
+            if (Math.random() < 0.14) Sound.chop();
+            if (target.cell.progress >= 1) {
+              target.cell.progress = 0;
+              target.cell.item.kind = k === 'lettuce_raw' ? 'lettuce_chopped' : 'tomato_chopped';
+              Sound.pickup();
+              addFeedback('Cortado!', target.col, target.row, '#86efac');
+            }
+          }
+        }
+      }
+
+      function update(dt) {
+        if (gameState !== 'playing') return;
+
+        if (netMode === 'guest') {
+          netSendTimer += dt;
+          if (netSendTimer >= 0.033 && conn && conn.open) {
+            netSendTimer = 0;
+            const { mx, my } = getLocalMoveInput();
+            conn.send({
+              t: 'in',
+              dx: mx,
+              dy: my,
+              act: actionHeld || gamepad.actionHeld,
+              ap: actionPressed
+            });
+            actionPressed = false;
+          }
+          return;
+        }
+
+        timeLeft -= dt;
+        if (timeLeft <= 0) {
+          timeLeft = 0;
+          endGame();
+          return;
+        }
+
+        orderTimer += dt;
+        if (orders.length === 0 || (orderTimer >= 12 && orders.length < 4)) {
+          orderTimer = 0;
+          spawnOrder();
+        }
+        for (let i = orders.length - 1; i >= 0; i--) {
+          orders[i].remaining -= dt;
+          if (orders[i].remaining <= 0) {
+            score = Math.max(0, score - 15);
+            Sound.error();
+            orders.splice(i, 1);
+          }
+        }
+        renderOrders();
+        updateHud();
+
+        const localMove = getLocalMoveInput();
+        moveChef(player, localMove.mx, localMove.my, dt);
+        if (actionPressed) {
+          handleActionPress(player);
+          actionPressed = false;
+        }
+        processChop(player, actionHeld || gamepad.actionHeld, dt);
+
+        if (netMode === 'host' && p2Connected) {
+          moveChef(player2, remoteInput.dx, remoteInput.dy, dt);
+          if (remoteInput.actionPressed) {
+            handleActionPress(player2);
+            remoteInput.actionPressed = false;
+          }
+          processChop(player2, remoteInput.actionHeld, dt);
+        }
+
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            const cell = grid[r][c];
+            if (cell.type !== TILE.STOVE || !cell.item) continue;
+
+            if (cell.item.kind === 'meat_raw') {
+              cell.progress += dt * 0.19;
+              if (Math.random() < 0.08) {
+                smokeParticles.push({ x: c + 0.5 + (Math.random() - 0.5) * 0.25, y: r + 0.4, life: 0.7, color: 'rgba(255,255,255,0.65)' });
+              }
+              if (cell.progress >= 1) {
+                cell.progress = 1;
+                cell.item.kind = 'meat_cooked';
+                Sound.pickup();
+                addFeedback('No ponto!', c, r, '#86efac');
+              }
+            } else if (cell.item.kind === 'meat_cooked') {
+              cell.burnProgress += dt * 0.11;
+              if (cell.burnProgress > 0.6 && !cell.warned) {
+                cell.warned = true;
+                Sound.error();
+                addFeedback('Vai queimar!', c, r, '#fbbf24');
+              }
+              if (cell.burnProgress >= 1) {
+                cell.item.kind = 'meat_burnt';
+                Sound.burn();
+                addFeedback('Queimou! Lixo!', c, r, '#ef4444');
+              }
+            } else if (cell.item.kind === 'meat_burnt') {
+              if (Math.random() < 0.2) {
+                smokeParticles.push({ x: c + 0.5 + (Math.random() - 0.5) * 0.3, y: r + 0.35, life: 0.9, color: 'rgba(30,30,30,0.75)' });
+              }
+            }
+          }
+        }
+
+        for (let i = smokeParticles.length - 1; i >= 0; i--) {
+          const p = smokeParticles[i];
+          p.y -= dt * 0.6;
+          p.life -= dt * 0.9;
+          if (p.life <= 0) smokeParticles.splice(i, 1);
+        }
+
+        for (let i = floatingTexts.length - 1; i >= 0; i--) {
+          const ft = floatingTexts[i];
+          ft.y -= dt * 0.55;
+          ft.life -= dt * 0.85;
+          if (ft.life <= 0) floatingTexts.splice(i, 1);
+        }
+
+        if (netMode === 'host' && conn && conn.open) {
+          netSendTimer += dt;
+          if (netSendTimer >= 0.05) {
+            netSendTimer = 0;
+            sendSnapshot();
+          }
+        }
+      }
+
+      // =======================================================================
+      // DESENHO CARTOON EM CANVAS
+      // =======================================================================
+      function drawFoodGraphic(kind, cx, cy, size) {
+        ctx.save();
+        switch (kind) {
+          case 'bun': {
+            ctx.beginPath();
+            ctx.arc(cx, cy + size * 0.04, size * 0.4, 0, Math.PI * 2);
+            ctx.fillStyle = '#d97706';
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(cx, cy - size * 0.02, size * 0.34, 0, Math.PI * 2);
+            ctx.fillStyle = '#fbbf24';
+            ctx.fill();
+            ctx.fillStyle = '#fef3c7';
+            for (const [ox, oy] of [[-0.12, -0.1], [0.1, -0.12], [0, -0.02], [-0.08, 0.1], [0.12, 0.08]]) {
+              ctx.beginPath();
+              ctx.arc(cx + ox * size, cy + oy * size, size * 0.035, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            break;
+          }
+          case 'meat_raw': {
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, size * 0.4, size * 0.32, 0, 0, Math.PI * 2);
+            ctx.fillStyle = '#dc2626';
+            ctx.fill();
+            ctx.strokeStyle = '#991b1b';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.fillStyle = '#fca5a5';
+            ctx.beginPath();
+            ctx.ellipse(cx - size * 0.1, cy - size * 0.06, size * 0.12, size * 0.05, -0.4, 0, Math.PI * 2);
+            ctx.fill();
+            break;
+          }
+          case 'meat_cooked': {
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, size * 0.4, size * 0.32, 0, 0, Math.PI * 2);
+            ctx.fillStyle = '#7c2d12';
+            ctx.fill();
+            ctx.strokeStyle = '#431407';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.strokeStyle = '#290d05';
+            ctx.lineWidth = 2.5;
+            for (const o of [-0.16, 0, 0.16]) {
+              ctx.beginPath();
+              ctx.moveTo(cx + o * size - 4, cy - size * 0.14);
+              ctx.lineTo(cx + o * size + 4, cy + size * 0.14);
+              ctx.stroke();
+            }
+            break;
+          }
+          case 'meat_burnt': {
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, size * 0.4, size * 0.32, 0, 0, Math.PI * 2);
+            ctx.fillStyle = '#1f2937';
+            ctx.fill();
+            ctx.strokeStyle = '#030712';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.strokeStyle = '#ef4444';
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.moveTo(cx - size * 0.16, cy - size * 0.1);
+            ctx.lineTo(cx + size * 0.16, cy + size * 0.1);
+            ctx.moveTo(cx + size * 0.16, cy - size * 0.1);
+            ctx.lineTo(cx - size * 0.16, cy + size * 0.1);
+            ctx.stroke();
+            break;
+          }
+          case 'lettuce_raw': {
+            ctx.fillStyle = '#22c55e';
+            ctx.beginPath();
+            ctx.arc(cx, cy, size * 0.35, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#15803d';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            break;
+          }
+          case 'lettuce_chopped': {
+            ctx.fillStyle = '#4ade80';
+            for (const [ox, oy, rot] of [[-0.14, -0.06, 0.3], [0.1, -0.08, -0.5], [0, 0.08, 0.1]]) {
+              ctx.save();
+              ctx.translate(cx + ox * size, cy + oy * size);
+              ctx.rotate(rot);
+              ctx.fillRect(-size * 0.16, -size * 0.055, size * 0.32, size * 0.11);
+              ctx.restore();
+            }
+            break;
+          }
+          case 'tomato_raw': {
+            ctx.fillStyle = '#ef4444';
+            ctx.beginPath();
+            ctx.arc(cx, cy, size * 0.33, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#16a34a';
+            ctx.fillRect(cx - size * 0.06, cy - size * 0.34, size * 0.12, size * 0.1);
+            break;
+          }
+          case 'tomato_chopped': {
+            ctx.fillStyle = '#ef4444';
+            ctx.beginPath();
+            ctx.arc(cx - size * 0.1, cy - size * 0.04, size * 0.2, 0, Math.PI * 2);
+            ctx.arc(cx + size * 0.12, cy + size * 0.08, size * 0.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#fecaca';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+            break;
+          }
+        }
+        ctx.restore();
+      }
+
+      function drawItem(item, cx, cy, size) {
+        if (!item) return;
+        if (item.kind !== 'plate') {
+          drawFoodGraphic(item.kind, cx, cy, size);
+          return;
+        }
+        ctx.beginPath();
+        ctx.arc(cx, cy, size * 0.48, 0, Math.PI * 2);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = '#94a3b8';
+        ctx.stroke();
+
+        const order = ['bun', 'lettuce_chopped', 'tomato_chopped', 'meat_cooked'];
+        const present = order.filter(k => item.ingredients.includes(k));
+        present.forEach((k, idx) => {
+          drawFoodGraphic(k, cx, cy - idx * size * 0.08, size * 0.72);
+        });
+      }
+
+      function drawTile(c, r, cell, isTarget) {
+        const x = c * tileSize;
+        const y = r * tileSize;
+
+        if (cell.type === TILE.FLOOR) {
+          ctx.fillStyle = (c + r) % 2 === 0 ? '#e7d5b8' : '#dcc49e';
+          ctx.fillRect(x, y, tileSize, tileSize);
+          return;
+        }
+
+        let baseColor = '#785032';
+        let topColor = '#9b6b43';
+        let label = '';
+
+        switch (cell.type) {
+          case TILE.CHOP:          topColor = '#d6b485'; label = '🔪'; break;
+          case TILE.STOVE:         topColor = '#374151'; label = '🔥'; break;
+          case TILE.CRATE_BUN:     topColor = '#d97706'; label = 'PÃO'; break;
+          case TILE.CRATE_MEAT:    topColor = '#991b1b'; label = 'CARNE'; break;
+          case TILE.CRATE_LETTUCE: topColor = '#15803d'; label = 'ALFACE'; break;
+          case TILE.CRATE_TOMATO:  topColor = '#b91c1c'; label = 'TOMATE'; break;
+          case TILE.PLATES:        topColor = '#cbd5e1'; label = '🍽️'; break;
+          case TILE.TRASH:         topColor = '#1f2937'; label = '🗑️'; break;
+          case TILE.DELIVER:       topColor = '#059669'; label = 'ENTREGA'; break;
+        }
+
+        ctx.fillStyle = baseColor;
+        ctx.fillRect(x, y, tileSize, tileSize);
+        ctx.fillStyle = topColor;
+        ctx.fillRect(x + 3, y + 3, tileSize - 6, tileSize - 8);
+
+        if (isTarget) {
+          ctx.strokeStyle = '#fde047';
+          ctx.lineWidth = 3.5;
+          ctx.strokeRect(x + 2, y + 2, tileSize - 4, tileSize - 4);
+        }
+
+        if (label) {
+          ctx.fillStyle = cell.type === TILE.PLATES ? '#0f172a' : '#fffbeb';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          const isText = label.length > 2;
+          ctx.font = `bold ${Math.max(8, Math.floor(tileSize * (isText ? 0.17 : 0.34)))}px Fredoka, sans-serif`;
+          ctx.fillText(label, x + tileSize / 2, y + tileSize / 2 - (cell.item ? tileSize * 0.28 : 0));
+        }
+
+        if (cell.item) {
+          drawItem(cell.item, x + tileSize / 2, y + tileSize / 2, tileSize * 0.72);
+        }
+
+        // Barra de progresso (tábua / chapa)
+        if ((cell.type === TILE.CHOP || cell.type === TILE.STOVE) && cell.item) {
+          const bw = tileSize - 10;
+          const bx = x + 5;
+          const by = y + tileSize - 10;
+          if (cell.item.kind === 'meat_cooked' && cell.burnProgress > 0) {
+            ctx.fillStyle = '#111827';
+            ctx.fillRect(bx, by, bw, 6);
+            ctx.fillStyle = cell.burnProgress > 0.6 ? '#ef4444' : '#f59e0b';
+            ctx.fillRect(bx, by, bw * Math.min(1, cell.burnProgress), 6);
+          } else if (cell.progress > 0 && cell.progress < 1) {
+            ctx.fillStyle = '#111827';
+            ctx.fillRect(bx, by, bw, 6);
+            ctx.fillStyle = '#22c55e';
+            ctx.fillRect(bx, by, bw * Math.min(1, cell.progress), 6);
+          }
+        }
+      }
+
+      function drawPlayer(p, accentColor) {
+        const px = p.x * tileSize;
+        const py = p.y * tileSize;
+        const bob = Math.sin(p.animPhase) * (tileSize * 0.03);
+
+        ctx.beginPath();
+        ctx.ellipse(px, py + tileSize * 0.24, tileSize * 0.26, tileSize * 0.12, 0, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(0,0,0,0.32)';
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(px, py + bob, tileSize * 0.28, 0, Math.PI * 2);
+        ctx.fillStyle = '#fef3c7';
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#1e293b';
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(px, py - tileSize * 0.16 + bob, tileSize * 0.22, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(px, py - tileSize * 0.07 + bob, tileSize * 0.17, 0.15, Math.PI - 0.15);
+        ctx.strokeStyle = accentColor;
+        ctx.lineWidth = Math.max(3, tileSize * 0.07);
+        ctx.stroke();
+
+        const ex = px + p.dirX * tileSize * 0.1;
+        const ey = py + p.dirY * tileSize * 0.1 + bob;
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(ex - 4, ey, 2.5, 0, Math.PI * 2);
+        ctx.arc(ex + 4, ey, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (p.held) {
+          const hx = px + p.dirX * tileSize * 0.36;
+          const hy = py + p.dirY * tileSize * 0.36 - tileSize * 0.06 + bob;
+          drawItem(p.held, hx, hy, tileSize * 0.56);
+        }
+      }
+
+      function draw() {
+        ctx.clearRect(0, 0, COLS * tileSize, ROWS * tileSize);
+        const activeChef = netMode === 'guest' ? player2 : player;
+        const target = gameState === 'playing' ? getTargetCell(activeChef) : null;
+
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            const isTarget = Boolean(target && target.col === c && target.row === r);
+            drawTile(c, r, grid[r][c], isTarget);
+          }
+        }
+
+        for (const p of smokeParticles) {
+          ctx.globalAlpha = Math.max(0, p.life);
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x * tileSize, p.y * tileSize, tileSize * 0.12, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        drawPlayer(player, '#ef4444');
+        if ((netMode === 'host' && p2Connected) || netMode === 'guest') {
+          drawPlayer(player2, '#0ea5e9');
+        }
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (const ft of floatingTexts) {
+          ctx.globalAlpha = Math.max(0, Math.min(1, ft.life));
+          ctx.font = `bold ${Math.max(12, Math.floor(tileSize * 0.28))}px Fredoka, sans-serif`;
+          ctx.fillStyle = '#000000';
+          ctx.fillText(ft.text, ft.x * tileSize + 1, ft.y * tileSize + 1);
+          ctx.fillStyle = ft.color;
+          ctx.fillText(ft.text, ft.x * tileSize, ft.y * tileSize);
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      function gameLoop(timestamp) {
+        const dt = Math.min(0.05, (timestamp - lastTime) / 1000 || 0.016);
+        lastTime = timestamp;
+        pollGamepad();
+        update(dt);
+        draw();
+        requestAnimationFrame(gameLoop);
+      }
+
+      // =======================================================================
+      // MULTIPLAYER PEERJS (HOST-AUTHORITATIVE)
+      // =======================================================================
+      function updateMpBadge(label, colorClass) {
+        mpBadge.classList.remove('hidden');
+        mpDot.className = `w-2 h-2 rounded-full ${colorClass}`;
+        mpLabel.textContent = label;
+      }
+
+      function genRoomCode() {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let out = '';
+        for (let i = 0; i < 4; i++) out += chars[Math.floor(Math.random() * chars.length)];
+        return out;
+      }
+
+      function cleanupPeer() {
+        try { if (conn) conn.close(); } catch (_) {}
+        try { if (peer) peer.destroy(); } catch (_) {}
+        conn = null;
+        peer = null;
+        p2Connected = false;
+      }
+
+      function sendSnapshot() {
+        if (!conn || !conn.open) return;
+        const items = [];
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            const cell = grid[r][c];
+            if (cell.item || cell.progress > 0 || cell.burnProgress > 0) {
+              items.push({ r, c, it: cell.item, pr: cell.progress, bp: cell.burnProgress });
+            }
+          }
+        }
+        conn.send({
+          t: 'snap',
+          s: score,
+          d: deliveredCount,
+          tl: timeLeft,
+          gs: gameState,
+          o: orders,
+          p1: { x: player.x, y: player.y, dx: player.dirX, dy: player.dirY, h: player.held, a: player.animPhase },
+          p2: { x: player2.x, y: player2.y, dx: player2.dirX, dy: player2.dirY, h: player2.held, a: player2.animPhase },
+          it: items
+        });
+      }
+
+      function applySnapshot(snap) {
+        score = snap.s;
+        deliveredCount = snap.d;
+        timeLeft = snap.tl;
+        orders = snap.o || [];
+
+        player.x = snap.p1.x; player.y = snap.p1.y;
+        player.dirX = snap.p1.dx; player.dirY = snap.p1.dy;
+        player.held = snap.p1.h; player.animPhase = snap.p1.a;
+
+        player2.x = snap.p2.x; player2.y = snap.p2.y;
+        player2.dirX = snap.p2.dx; player2.dirY = snap.p2.dy;
+        player2.held = snap.p2.h; player2.animPhase = snap.p2.a;
+
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            grid[r][c].item = null;
+            grid[r][c].progress = 0;
+            grid[r][c].burnProgress = 0;
+          }
+        }
+        for (const x of (snap.it || [])) {
+          grid[x.r][x.c].item = x.it;
+          grid[x.r][x.c].progress = x.pr || 0;
+          grid[x.r][x.c].burnProgress = x.bp || 0;
+        }
+
+        renderOrders();
+        updateHud();
+
+        if (snap.gs === 'playing' && gameState !== 'playing') {
+          startOverlay.classList.add('hidden');
+          pauseOverlay.classList.add('hidden');
+          gameoverOverlay.classList.add('hidden');
+          gameState = 'playing';
+          resizeCanvas();
+        } else if (snap.gs === 'gameover' && gameState !== 'gameover') {
+          endGame();
+        } else if (snap.gs === 'paused' && gameState === 'playing') {
+          gameState = 'paused';
+          pauseOverlay.classList.remove('hidden');
+        }
+      }
+
+      function showMenuPanel(panel) {
+        menuMain.classList.toggle('hidden', panel !== 'main');
+        menuHost.classList.toggle('hidden', panel !== 'host');
+        menuJoin.classList.toggle('hidden', panel !== 'join');
+      }
+
+      async function startHosting() {
+        Sound.init();
+        cleanupPeer();
+        netMode = 'host';
+        roomCode = genRoomCode();
+        roomCodeDisplay.textContent = roomCode;
+        hostStatusEl.textContent = 'Carregando biblioteca online...';
+        hostStartBtn.disabled = true;
+        copyFeedbackEl.textContent = '';
+        showMenuPanel('host');
+
+        try {
+          const PeerCtor = await loadPeerJS();
+          hostStatusEl.textContent = 'Conectando ao servidor WebRTC...';
+          peer = new PeerCtor(ROOM_PREFIX + roomCode);
+          peer.on('open', () => {
+            hostStatusEl.textContent = 'Aguardando Jogador 2...';
+            updateMpBadge(`SALA ${roomCode}`, 'bg-amber-400');
+          });
+          peer.on('connection', c => {
+            conn = c;
+            conn.on('open', () => {
+              p2Connected = true;
+              hostStatusEl.textContent = '✅ Jogador 2 conectado! Pronto para começar.';
+              hostStartBtn.disabled = false;
+              updateMpBadge('P2 ONLINE', 'bg-emerald-400');
+            });
+            conn.on('data', data => {
+              if (data && data.t === 'in') {
+                remoteInput.dx = data.dx || 0;
+                remoteInput.dy = data.dy || 0;
+                remoteInput.actionHeld = Boolean(data.act);
+                if (data.ap) remoteInput.actionPressed = true;
+              }
+            });
+            conn.on('close', () => {
+              p2Connected = false;
+              hostStatusEl.textContent = '⚠️ Jogador 2 desconectou.';
+              hostStartBtn.disabled = true;
+              updateMpBadge('P2 OFF', 'bg-rose-500');
+            });
+          });
+          peer.on('error', err => {
+            hostStatusEl.textContent = `Erro: ${err.type || 'conexão falhou'}`;
+          });
+        } catch (err) {
+          hostStatusEl.textContent = `Erro: ${err.message || 'não foi possível iniciar'}`;
+        }
+      }
+
+      async function joinRoom(codeRaw) {
+        Sound.init();
+        const code = (codeRaw || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+        if (code.length !== 4) {
+          joinStatusEl.textContent = 'Digite exatamente 4 caracteres.';
+          return;
+        }
+        cleanupPeer();
+        netMode = 'guest';
+        roomCode = code;
+        joinStatusEl.textContent = 'Carregando biblioteca online...';
+
+        try {
+          const PeerCtor = await loadPeerJS();
+          joinStatusEl.textContent = `Conectando à sala ${code}...`;
+          peer = new PeerCtor();
+          peer.on('open', () => {
+            conn = peer.connect(ROOM_PREFIX + code, { reliable: true });
+            conn.on('open', () => {
+              joinStatusEl.textContent = '✅ Conectado! Aguardando Host iniciar...';
+              updateMpBadge('CONECTADO', 'bg-emerald-400');
+            });
+            conn.on('data', data => {
+              if (data && data.t === 'snap') applySnapshot(data);
+            });
+            conn.on('close', () => {
+              joinStatusEl.textContent = '⚠️ Conexão com o Host caiu.';
+              updateMpBadge('DESCONECT.', 'bg-rose-500');
+            });
+          });
+          peer.on('error', err => {
+            joinStatusEl.textContent = `Erro ao entrar: ${err.type || 'sala não encontrada'}`;
+          });
+        } catch (err) {
+          joinStatusEl.textContent = `Erro: ${err.message || 'falha na conexão'}`;
+        }
+      }
+
+      function startGame() {
+        Sound.init();
+        if (netMode === 'solo') updateMpBadge('SOLO', 'bg-amber-300');
+        score = 0;
+        deliveredCount = 0;
+        timeLeft = 180;
+        orderTimer = 0;
+        orders = [];
+        floatingTexts = [];
+        smokeParticles = [];
+        player.x = 5.5;
+        player.y = 2.0;
+        player.dirX = 0;
+        player.dirY = 1;
+        player.held = null;
+        player2.x = 7.5;
+        player2.y = 2.0;
+        player2.dirX = 0;
+        player2.dirY = 1;
+        player2.held = null;
+        actionPressed = false;
+        actionHeld = false;
+
+        initGrid();
+        spawnOrder();
+        spawnOrder();
+        updateHud();
+
+        startOverlay.classList.add('hidden');
+        pauseOverlay.classList.add('hidden');
+        gameoverOverlay.classList.add('hidden');
+        gameState = 'playing';
+        resizeCanvas();
+        if (netMode === 'host') sendSnapshot();
+      }
+
+      function togglePause() {
+        if (gameState === 'playing') {
+          gameState = 'paused';
+          pauseOverlay.classList.remove('hidden');
+        } else if (gameState === 'paused') {
+          gameState = 'playing';
+          pauseOverlay.classList.add('hidden');
+        }
+      }
+
+      function endGame() {
+        gameState = 'gameover';
+        finalScoreEl.textContent = String(score);
+        finalDeliveredEl.textContent = String(deliveredCount);
+        gameoverOverlay.classList.remove('hidden');
+      }
+
+      // =======================================================================
+      // JOYSTICK VIRTUAL
+      // =======================================================================
+      function setupVirtualJoystick() {
+        function updateKnob(clientX, clientY) {
+          const rect = joystickBase.getBoundingClientRect();
+          const cx = rect.left + rect.width / 2;
+          const cy = rect.top + rect.height / 2;
+          const maxR = rect.width * 0.36;
+
+          let rawX = clientX - cx;
+          let rawY = clientY - cy;
+          const dist = Math.hypot(rawX, rawY);
+
+          if (dist > maxR) {
+            rawX = (rawX / dist) * maxR;
+            rawY = (rawY / dist) * maxR;
+          }
+
+          joystickKnob.style.transform = `translate(${rawX.toFixed(1)}px, ${rawY.toFixed(1)}px)`;
+
+          const nx = rawX / maxR;
+          const ny = rawY / maxR;
+          const mag = Math.hypot(nx, ny);
+
+          if (mag < joystick.deadzone) {
+            joystick.dx = 0;
+            joystick.dy = 0;
+          } else {
+            const scaled = (mag - joystick.deadzone) / (1 - joystick.deadzone);
+            joystick.dx = (nx / mag) * scaled;
+            joystick.dy = (ny / mag) * scaled;
+          }
+        }
+
+        function resetKnob() {
+          joystick.active = false;
+          joystick.pointerId = null;
+          joystick.dx = 0;
+          joystick.dy = 0;
+          joystickKnob.classList.remove('dragging');
+          joystickKnob.style.transform = 'translate(0px, 0px)';
+        }
+
+        joystickBase.addEventListener('pointerdown', e => {
+          e.preventDefault();
+          Sound.init();
+          try { joystickBase.setPointerCapture(e.pointerId); } catch (_) {}
+          joystick.active = true;
+          joystick.pointerId = e.pointerId;
+          joystickKnob.classList.add('dragging');
+          updateKnob(e.clientX, e.clientY);
+        });
+
+        joystickBase.addEventListener('pointermove', e => {
+          if (!joystick.active || e.pointerId !== joystick.pointerId) return;
+          e.preventDefault();
+          updateKnob(e.clientX, e.clientY);
+        });
+
+        const endJoystick = e => {
+          if (!joystick.active || e.pointerId !== joystick.pointerId) return;
+          e.preventDefault();
+          resetKnob();
+        };
+
+        joystickBase.addEventListener('pointerup', endJoystick);
+        joystickBase.addEventListener('pointercancel', endJoystick);
+
+        toggleJoystickBtn.addEventListener('click', () => {
+          virtualJoystickVisible = !virtualJoystickVisible;
+          toggleJoystickBtn.setAttribute('aria-pressed', String(virtualJoystickVisible));
+          joystickZone.style.display = virtualJoystickVisible ? 'block' : 'none';
+          if (!virtualJoystickVisible) resetKnob();
+        });
+      }
+
+      // =======================================================================
+      // GAMEPAD API
+      // =======================================================================
+      function deadzone(val, dz = 0.18) {
+        if (Math.abs(val) < dz) return 0;
+        return Math.sign(val) * ((Math.abs(val) - dz) / (1 - dz));
+      }
+
+      function pollGamepad() {
+        try {
+          const list = navigator.getGamepads ? navigator.getGamepads() : [];
+          const pad = list ? Array.from(list).find(p => p && p.connected) : null;
+
+          if (!pad) {
+            if (gamepad.connected) {
+              gamepad.connected = false;
+              gamepad.dx = 0;
+              gamepad.dy = 0;
+              gamepad.actionHeld = false;
+              gamepadBadge.textContent = '🎮 Gamepad desconectado';
+            }
+            return;
+          }
+
+          if (!gamepad.connected) {
+            gamepad.connected = true;
+            gamepadBadge.textContent = `🎮 Conectado: ${pad.id.slice(0, 32)}`;
+          }
+
+          let gx = deadzone(pad.axes[0] || 0);
+          let gy = deadzone(pad.axes[1] || 0);
+
+          if (pad.buttons[12]?.pressed) gy = -1;
+          if (pad.buttons[13]?.pressed) gy = 1;
+          if (pad.buttons[14]?.pressed) gx = -1;
+          if (pad.buttons[15]?.pressed) gx = 1;
+
+          const m = Math.hypot(gx, gy);
+          if (m > 1) { gx /= m; gy /= m; }
+          gamepad.dx = gx;
+          gamepad.dy = gy;
+
+          const act = Boolean(pad.buttons[0]?.pressed || pad.buttons[2]?.pressed || pad.buttons[5]?.pressed);
+          if (act && !gamepad.actionHeld && gameState === 'playing') {
+            Sound.init();
+            actionPressed = true;
+          }
+          gamepad.actionHeld = act;
+
+          const pauseState = Boolean(pad.buttons[9]?.pressed);
+          if (pauseState && !gamepad.pausePressed) togglePause();
+          gamepad.pausePressed = pauseState;
+        } catch (_) {}
+      }
+
+      // =======================================================================
+      // EVENTOS DOS BOTÕES (click + fallback direto)
+      // =======================================================================
+      startBtn.onclick = () => {
+        netMode = 'solo';
+        startGame();
+      };
+      hostBtn.onclick = () => startHosting();
+      hostStartBtn.onclick = () => startGame();
+      hostBackBtn.onclick = () => {
+        cleanupPeer();
+        netMode = 'solo';
+        showMenuPanel('main');
+      };
+      openJoinBtn.onclick = () => {
+        showMenuPanel('join');
+        joinCodeInput.focus();
+      };
+      joinBackBtn.onclick = () => {
+        cleanupPeer();
+        netMode = 'solo';
+        showMenuPanel('main');
+      };
+      joinConnectBtn.onclick = () => joinRoom(joinCodeInput.value);
+      copyLinkBtn.onclick = () => {
+        const url = `${window.location.origin}${window.location.pathname}?sala=${roomCode}`;
+        const tmp = document.createElement('textarea');
+        tmp.value = url;
+        document.body.appendChild(tmp);
+        tmp.select();
+        try {
+          document.execCommand('copy');
+          copyFeedbackEl.textContent = 'Link copiado! Envie para o Jogador 2.';
+        } catch (_) {
+          copyFeedbackEl.textContent = url;
+        }
+        document.body.removeChild(tmp);
+      };
+
+      playAgainBtn.onclick = () => {
+        if (netMode === 'guest') {
+          startOverlay.classList.remove('hidden');
+          gameoverOverlay.classList.add('hidden');
+          showMenuPanel('join');
+          return;
+        }
+        startGame();
+      };
+      restartPauseBtn.onclick = () => startGame();
+      resumeBtn.onclick = () => togglePause();
+      pauseBtn.onclick = () => togglePause();
+
+      actionBtn.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        Sound.init();
+        try { actionBtn.setPointerCapture(e.pointerId); } catch (_) {}
+        if (gameState === 'playing') {
+          actionPressed = true;
+          actionHeld = true;
+        }
+      });
+      const releaseAction = e => {
+        e.preventDefault();
+        actionHeld = false;
+      };
+      actionBtn.addEventListener('pointerup', releaseAction);
+      actionBtn.addEventListener('pointercancel', releaseAction);
+
+      window.addEventListener('keydown', e => {
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+          e.preventDefault();
+        }
+        keys[e.code] = true;
+
+        if (e.code === 'KeyP' && (gameState === 'playing' || gameState === 'paused')) {
+          togglePause();
+        }
+        if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) {
+          if (gameState === 'menu' && !menuMain.classList.contains('hidden')) {
+            netMode = 'solo';
+            startGame();
+          } else if (gameState === 'playing') {
+            Sound.init();
+            actionPressed = true;
+            actionHeld = true;
+          }
+        }
+      });
+
+      window.addEventListener('keyup', e => {
+        keys[e.code] = false;
+        if (e.code === 'Space' || e.code === 'Enter') {
+          actionHeld = false;
+        }
+      });
+
+      window.addEventListener('resize', resizeCanvas);
+      if (typeof ResizeObserver !== 'undefined') {
+        new ResizeObserver(resizeCanvas).observe(canvasWrap);
+      }
+
+      // =======================================================================
+      // INICIALIZAÇÃO
+      // =======================================================================
+      initGrid();
+      setupVirtualJoystick();
+      resizeCanvas();
+
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const autoRoom = params.get('sala');
+        if (autoRoom) {
+          joinCodeInput.value = autoRoom.toUpperCase().slice(0, 4);
+          showMenuPanel('join');
+        }
+      } catch (_) {}
+
+      lastTime = performance.now();
+      requestAnimationFrame(gameLoop);
+    })();
+  </script>
+</body>
+</html>
+```

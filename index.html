@@ -1,0 +1,999 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Resgate dos Cachorrinhos - Multiplayer</title>
+    <!-- Tailwind CSS para layout responsivo -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- PeerJS via CDN para conexão direta entre celulares -->
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        /* Reset e prevenção de zoom/seleção acidental em celulares */
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: radial-gradient(circle at top, #14532d 0%, #0f172a 55%, #070a12 100%);
+            color: #f8fafc;
+            min-height: 100vh;
+            margin: 0;
+            overflow-x: hidden;
+            touch-action: manipulation;
+        }
+
+        /* Área do Canvas (Quintal) */
+        .canvas-wrapper {
+            width: 100%;
+            aspect-ratio: 4 / 3;
+            background-color: #166534;
+            border-radius: 18px;
+            border: 3px solid #4ade80;
+            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65), inset 0 0 24px rgba(0, 0, 0, 0.25);
+            overflow: hidden;
+            position: relative;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+
+        /* Botões Direcionais (D-Pad) confortáveis para toque no celular */
+        .dpad-btn {
+            width: 64px;
+            height: 64px;
+            border-radius: 18px;
+            background: linear-gradient(145deg, #1e293b, #0f172a);
+            border: 2px solid #334155;
+            color: #e2e8f0;
+            font-size: 1.55rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            box-shadow: 0 6px 14px rgba(0, 0, 0, 0.5), inset 0 1px 1px rgba(255, 255, 255, 0.14);
+            transition: transform 0.08s ease, background 0.08s ease, border-color 0.08s ease;
+            touch-action: none;
+        }
+
+        .dpad-btn.active-p1 {
+            background: linear-gradient(145deg, #06b6d4, #0284c7);
+            border-color: #67e8f9;
+            color: #ffffff;
+            transform: translateY(2px) scale(0.93);
+            box-shadow: 0 0 18px rgba(34, 211, 238, 0.65);
+        }
+
+        .dpad-btn.active-p2 {
+            background: linear-gradient(145deg, #ec4899, #be185d);
+            border-color: #f9a8d4;
+            color: #ffffff;
+            transform: translateY(2px) scale(0.93);
+            box-shadow: 0 0 18px rgba(244, 114, 182, 0.65);
+        }
+
+        @keyframes slideUp {
+            from { opacity: 0; transform: translate(-50%, 12px); }
+            to { opacity: 1; transform: translate(-50%, 0); }
+        }
+        .toast {
+            animation: slideUp 0.2s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-center p-3 sm:p-4">
+
+    <!-- Notificação Flutuante -->
+    <div id="toast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-5 py-2.5 rounded-xl bg-slate-900/95 border border-slate-600 text-sm font-semibold text-white shadow-2xl toast whitespace-nowrap"></div>
+
+    <div class="w-full max-w-xl flex flex-col items-center gap-3">
+
+        <!-- TELA INICIAL (LOBBY PEERJS) -->
+        <section id="lobbyScreen" class="w-full bg-slate-900/90 backdrop-blur-md border border-emerald-500/30 rounded-2xl p-5 sm:p-7 shadow-2xl flex flex-col items-center gap-5">
+            <div class="text-center space-y-2">
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-bold uppercase tracking-wide">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                    Multiplayer Cooperativo • PeerJS
+                </span>
+                <h1 class="text-2xl sm:text-3xl font-black bg-gradient-to-r from-emerald-300 via-amber-200 to-cyan-300 bg-clip-text text-transparent">
+                    Resgate dos Cachorrinhos 🐶
+                </h1>
+                <p class="text-slate-300 text-xs sm:text-sm max-w-sm mx-auto">
+                    Corram pelo quintal, peguem os cachorrinhos soltos e levem até a casinha 🏠 antes que o tempo acabe!
+                </p>
+            </div>
+
+            <!-- Resumo Visual -->
+            <div class="flex items-center justify-center gap-4 bg-slate-950/70 border border-slate-700/70 rounded-xl px-5 py-3 text-sm font-bold">
+                <div class="flex items-center gap-1.5 text-cyan-300">
+                    <span class="w-4 h-4 rounded bg-cyan-400 inline-block shadow-[0_0_8px_rgba(34,211,238,0.8)]"></span>
+                    J1
+                </div>
+                <span class="text-slate-500">+</span>
+                <div class="flex items-center gap-1.5 text-pink-300">
+                    <span class="w-4 h-4 rounded bg-pink-500 inline-block shadow-[0_0_8px_rgba(236,72,153,0.8)]"></span>
+                    J2
+                </div>
+                <span class="text-slate-500">➜</span>
+                <span class="text-lg">🐶</span>
+                <span class="text-slate-500">➜</span>
+                <span class="text-lg">🏠</span>
+            </div>
+
+            <!-- Criar Sala (Host) -->
+            <div class="w-full space-y-2.5">
+                <button id="createRoomBtn" class="w-full py-3.5 px-5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-bold text-sm sm:text-base shadow-lg shadow-emerald-500/25 transition active:scale-[0.98] disabled:opacity-50">
+                    Criar Sala (Jogador 1 - Host)
+                </button>
+
+                <div id="hostWaitingBox" class="hidden w-full bg-slate-950/90 border border-emerald-400/40 rounded-xl p-4 flex flex-col items-center gap-2.5">
+                    <span class="text-xs text-slate-400 uppercase font-semibold tracking-wider">Código da sala</span>
+                    <div class="flex items-center gap-3">
+                        <span id="generatedCodeText" class="text-3xl font-black tracking-[0.2em] text-emerald-300">----</span>
+                        <button id="copyLobbyCodeBtn" class="px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 text-xs font-bold transition active:scale-95">
+                            Copiar
+                        </button>
+                    </div>
+                    <p id="hostStatusText" class="text-xs text-amber-300 flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+                        Aguardando Jogador 2...
+                    </p>
+                </div>
+            </div>
+
+            <div class="w-full flex items-center gap-3">
+                <div class="h-px bg-slate-700/80 flex-1"></div>
+                <span class="text-[11px] text-slate-500 font-bold uppercase">ou entre com código</span>
+                <div class="h-px bg-slate-700/80 flex-1"></div>
+            </div>
+
+            <!-- Entrar na Sala (Convidado) -->
+            <div class="w-full flex flex-col sm:flex-row gap-2.5">
+                <input id="roomCodeInput" type="text" maxlength="4" autocomplete="off" placeholder="Código (ex: A7K9)"
+                    class="flex-1 bg-slate-950/90 border border-slate-700 focus:border-pink-400 rounded-xl px-4 py-3 text-center sm:text-left font-extrabold tracking-[0.2em] uppercase text-white placeholder-slate-500 outline-none transition">
+                <button id="joinRoomBtn" class="py-3 px-5 rounded-xl bg-gradient-to-r from-pink-500 to-rose-600 hover:from-pink-400 hover:to-rose-500 text-white font-bold text-sm sm:text-base shadow-lg shadow-pink-500/25 transition active:scale-[0.98] disabled:opacity-50 whitespace-nowrap">
+                    Entrar na Sala (J2)
+                </button>
+            </div>
+
+            <!-- Status -->
+            <div class="w-full flex items-center justify-center gap-2 text-xs min-h-[1.25rem]">
+                <span id="lobbyStatusDot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+                <p id="lobbyStatusText" class="text-slate-400 text-center">Pronto para conectar.</p>
+            </div>
+        </section>
+
+        <!-- TELA DO JOGO -->
+        <section id="gameScreen" class="hidden w-full flex flex-col items-center gap-2.5">
+
+            <!-- Cabeçalho compacto: Status, Sala e Botões -->
+            <header class="w-full bg-slate-900/90 backdrop-blur-md border border-slate-700/70 rounded-2xl px-3 py-2.5 shadow-xl flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <span id="connDot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]"></span>
+                    <span id="connLabel" class="text-xs font-bold text-emerald-300">Conectado</span>
+                    <button id="copyGameCodeBtn" title="Copiar código"
+                        class="px-2 py-0.5 rounded-md bg-slate-950 border border-slate-700 hover:border-emerald-400 text-emerald-300 font-extrabold tracking-widest text-xs transition active:scale-95">
+                        <span id="gameRoomCode">----</span>
+                    </button>
+                </div>
+
+                <div class="flex items-center gap-1.5">
+                    <button id="restartTopBtn" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white text-xs font-semibold transition active:scale-95">
+                        Reiniciar
+                    </button>
+                    <button id="leaveBtn" class="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs font-semibold transition active:scale-95">
+                        Sair
+                    </button>
+                </div>
+            </header>
+
+            <!-- HUD: Tempo, Total Salvos, Placar J1 e J2 -->
+            <div class="w-full grid grid-cols-4 gap-2 text-center">
+                <!-- Cronômetro -->
+                <div class="bg-slate-900/90 border border-amber-400/40 rounded-xl p-2 shadow-lg flex flex-col items-center justify-center">
+                    <span class="text-[10px] font-bold text-amber-300 uppercase">Tempo</span>
+                    <span id="timerText" class="text-lg sm:text-xl font-black text-white leading-tight">60s</span>
+                </div>
+                <!-- Total Salvos -->
+                <div class="bg-slate-900/90 border border-emerald-400/40 rounded-xl p-2 shadow-lg flex flex-col items-center justify-center">
+                    <span class="text-[10px] font-bold text-emerald-300 uppercase">Salvos 🏠</span>
+                    <span id="totalScoreText" class="text-lg sm:text-xl font-black text-emerald-300 leading-tight">0</span>
+                </div>
+                <!-- Jogador 1 -->
+                <div class="bg-slate-900/90 border border-cyan-400/40 rounded-xl p-2 shadow-lg flex flex-col items-center justify-center">
+                    <span class="text-[10px] font-bold text-cyan-300 uppercase truncate max-w-full">J1 <span id="p1Badge" class="hidden">(VOCÊ)</span></span>
+                    <span id="p1ScoreText" class="text-lg sm:text-xl font-black text-cyan-300 leading-tight">0</span>
+                </div>
+                <!-- Jogador 2 -->
+                <div class="bg-slate-900/90 border border-pink-400/40 rounded-xl p-2 shadow-lg flex flex-col items-center justify-center">
+                    <span class="text-[10px] font-bold text-pink-300 uppercase truncate max-w-full">J2 <span id="p2Badge" class="hidden">(VOCÊ)</span></span>
+                    <span id="p2ScoreText" class="text-lg sm:text-xl font-black text-pink-300 leading-tight">0</span>
+                </div>
+            </div>
+
+            <!-- Canvas do Quintal com Overlay de Fim de Jogo -->
+            <div class="canvas-wrapper" id="canvasContainer">
+                <canvas id="gameCanvas"></canvas>
+
+                <!-- Tela de Fim de Jogo -->
+                <div id="gameOverOverlay" class="hidden absolute inset-0 bg-slate-950/85 backdrop-blur-sm flex flex-col items-center justify-center p-4 text-center gap-3 z-20">
+                    <div class="text-4xl">🎉🏠🐶</div>
+                    <h2 class="text-2xl sm:text-3xl font-black text-amber-300">Tempo Esgotado!</h2>
+                    <p class="text-slate-200 text-sm">
+                        Vocês salvaram <strong id="finalTotalText" class="text-emerald-400 text-base">0</strong> cachorrinhos juntos!
+                    </p>
+                    <div class="flex items-center justify-center gap-4 bg-slate-900/90 border border-slate-700 rounded-xl px-5 py-2.5 text-sm font-bold">
+                        <div class="text-cyan-300">J1: <span id="finalP1Text" class="text-white">0</span></div>
+                        <span class="text-slate-600">|</span>
+                        <div class="text-pink-300">J2: <span id="finalP2Text" class="text-white">0</span></div>
+                    </div>
+                    <button id="playAgainBtn" class="mt-1 px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-bold text-sm shadow-lg transition active:scale-95">
+                        Jogar Novamente 🔄
+                    </button>
+                </div>
+            </div>
+
+            <!-- Controles Touch (D-Pad) -->
+            <div class="flex flex-col items-center gap-2 pt-1">
+                <div class="flex justify-center">
+                    <button class="dpad-btn" id="btnUp" aria-label="Mover para cima">▲</button>
+                </div>
+                <div class="flex justify-center gap-3">
+                    <button class="dpad-btn" id="btnLeft" aria-label="Mover para esquerda">◀</button>
+                    <button class="dpad-btn" id="btnDown" aria-label="Mover para baixo">▼</button>
+                    <button class="dpad-btn" id="btnRight" aria-label="Mover para direita">▶</button>
+                </div>
+            </div>
+
+            <p class="text-[11px] text-slate-400 text-center">
+                Pegue 1 cachorrinho 🐶 por vez e leve até a casinha 🏠 • <strong class="text-slate-200">Setas/WASD</strong> ou botões acima.
+            </p>
+        </section>
+
+    </div>
+
+    <script>
+        // --- Constantes da Arena (Coordenadas Lógicas Fixas) ---
+        const PEER_PREFIX = 'dog-';
+        const WORLD_W = 480;
+        const WORLD_H = 360;
+        const PLAYER_SIZE = 32;
+        const DOG_RADIUS = 14;
+        const HOUSE_X = WORLD_W / 2;
+        const HOUSE_Y = WORLD_H / 2;
+        const HOUSE_RADIUS = 30;
+        const MOVE_SPEED = 4.3;
+        const GAME_DURATION = 60; // segundos
+        const TARGET_FREE_DOGS = 5;
+
+        // Servidores STUN do Google para atravessar NAT entre redes 4G/5G/Wi-Fi
+        const PEER_CONFIG = {
+            config: {
+                iceServers: [
+                    { urls: 'stun:stun.l.google.com:19302' },
+                    { urls: 'stun:stun1.l.google.com:19302' }
+                ]
+            }
+        };
+
+        // --- Elementos do DOM ---
+        const lobbyScreen = document.getElementById('lobbyScreen');
+        const gameScreen = document.getElementById('gameScreen');
+        const createRoomBtn = document.getElementById('createRoomBtn');
+        const joinRoomBtn = document.getElementById('joinRoomBtn');
+        const hostWaitingBox = document.getElementById('hostWaitingBox');
+        const generatedCodeText = document.getElementById('generatedCodeText');
+        const copyLobbyCodeBtn = document.getElementById('copyLobbyCodeBtn');
+        const roomCodeInput = document.getElementById('roomCodeInput');
+        const lobbyStatusDot = document.getElementById('lobbyStatusDot');
+        const lobbyStatusText = document.getElementById('lobbyStatusText');
+
+        const connDot = document.getElementById('connDot');
+        const connLabel = document.getElementById('connLabel');
+        const gameRoomCode = document.getElementById('gameRoomCode');
+        const copyGameCodeBtn = document.getElementById('copyGameCodeBtn');
+        const restartTopBtn = document.getElementById('restartTopBtn');
+        const leaveBtn = document.getElementById('leaveBtn');
+        const timerText = document.getElementById('timerText');
+        const totalScoreText = document.getElementById('totalScoreText');
+        const p1ScoreText = document.getElementById('p1ScoreText');
+        const p2ScoreText = document.getElementById('p2ScoreText');
+        const p1Badge = document.getElementById('p1Badge');
+        const p2Badge = document.getElementById('p2Badge');
+
+        const gameOverOverlay = document.getElementById('gameOverOverlay');
+        const finalTotalText = document.getElementById('finalTotalText');
+        const finalP1Text = document.getElementById('finalP1Text');
+        const finalP2Text = document.getElementById('finalP2Text');
+        const playAgainBtn = document.getElementById('playAgainBtn');
+        const toastEl = document.getElementById('toast');
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const canvasContainer = document.getElementById('canvasContainer');
+
+        const btnUp = document.getElementById('btnUp');
+        const btnDown = document.getElementById('btnDown');
+        const btnLeft = document.getElementById('btnLeft');
+        const btnRight = document.getElementById('btnRight');
+
+        // --- Estado de Rede e Jogo ---
+        let peer = null;
+        let conn = null;
+        let myRole = null; // 'host' (J1) ou 'guest' (J2)
+        let currentCode = '';
+        let animationFrameId = null;
+        let lastSendTime = 0;
+        let lastTimerTick = 0;
+        let nextDogId = 1;
+        let toastTimer = null;
+
+        // Estado dos controles
+        const keys = { up: false, down: false, left: false, right: false };
+
+        // Estado sincronizado da partida
+        let gameState = {
+            p1: { x: 64, y: (WORLD_H - PLAYER_SIZE) / 2, score: 0, carryingDogId: null },
+            p2: { x: WORLD_W - 64 - PLAYER_SIZE, y: (WORLD_H - PLAYER_SIZE) / 2, score: 0, carryingDogId: null },
+            dogs: [], // { id, x, y, vx, vy, carriedBy: null | 'p1' | 'p2' }
+            timeLeft: GAME_DURATION,
+            gameOver: false
+        };
+
+        // Partículas visuais locais (corações, estrelas e confetes)
+        let particles = [];
+
+        // --- Utilitários ---
+        function showToast(msg) {
+            toastEl.textContent = msg;
+            toastEl.classList.remove('hidden');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 2600);
+        }
+
+        function setLobbyStatus(msg, color = 'slate') {
+            lobbyStatusText.textContent = msg;
+            const dotMap = {
+                slate: 'bg-slate-500',
+                amber: 'bg-amber-400 animate-pulse',
+                emerald: 'bg-emerald-400',
+                rose: 'bg-rose-500'
+            };
+            lobbyStatusDot.className = `w-2 h-2 rounded-full ${dotMap[color] || dotMap.slate}`;
+        }
+
+        function setConnStatus(connected) {
+            connDot.className = connected
+                ? 'w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]'
+                : 'w-2.5 h-2.5 rounded-full bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.8)]';
+            connLabel.textContent = connected ? 'Conectado' : 'Offline';
+            connLabel.className = connected ? 'text-xs font-bold text-emerald-300' : 'text-xs font-bold text-rose-300';
+        }
+
+        function generateShortCode() {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            let code = '';
+            for (let i = 0; i < 4; i++) {
+                code += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+            return code;
+        }
+
+        function copyText(text) {
+            if (!text) return;
+            const temp = document.createElement('input');
+            temp.value = text;
+            document.body.appendChild(temp);
+            temp.select();
+            try {
+                document.execCommand('copy');
+                showToast(`Código ${text} copiado!`);
+            } catch (e) {
+                showToast(`Código: ${text}`);
+            }
+            document.body.removeChild(temp);
+        }
+
+        function destroyNetwork() {
+            if (conn) {
+                try { conn.close(); } catch (e) {}
+                conn = null;
+            }
+            if (peer) {
+                try { peer.destroy(); } catch (e) {}
+                peer = null;
+            }
+        }
+
+        // --- Lógica de Cachorrinhos e Partículas ---
+        function spawnDog() {
+            const margin = 30;
+            let x, y, distHouse;
+            let tries = 0;
+            do {
+                x = margin + Math.random() * (WORLD_W - margin * 2);
+                y = margin + Math.random() * (WORLD_H - margin * 2);
+                distHouse = Math.hypot(x - HOUSE_X, y - HOUSE_Y);
+                tries++;
+            } while (distHouse < 95 && tries < 25);
+
+            const angle = Math.random() * Math.PI * 2;
+            const speed = 0.8 + Math.random() * 0.9;
+            gameState.dogs.push({
+                id: nextDogId++,
+                x: Math.round(x),
+                y: Math.round(y),
+                vx: Math.cos(angle) * speed,
+                vy: Math.sin(angle) * speed,
+                carriedBy: null
+            });
+        }
+
+        function ensureFreeDogs() {
+            const freeCount = gameState.dogs.filter(d => !d.carriedBy).length;
+            if (freeCount < TARGET_FREE_DOGS) {
+                for (let i = freeCount; i < TARGET_FREE_DOGS; i++) {
+                    spawnDog();
+                }
+            }
+        }
+
+        function createSaveParticles(x, y) {
+            const icons = ['❤️', '⭐', '✨', '🐾'];
+            for (let i = 0; i < 12; i++) {
+                const angle = (Math.PI * 2 * i) / 12 + (Math.random() - 0.5) * 0.4;
+                const speed = 1.4 + Math.random() * 2.8;
+                particles.push({
+                    x, y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed - 0.6,
+                    life: 1,
+                    emoji: icons[i % icons.length]
+                });
+            }
+        }
+
+        function clampPlayer(p) {
+            if (p.x < 0) p.x = 0;
+            if (p.y < 0) p.y = 0;
+            if (p.x + PLAYER_SIZE > WORLD_W) p.x = WORLD_W - PLAYER_SIZE;
+            if (p.y + PLAYER_SIZE > WORLD_H) p.y = WORLD_H - PLAYER_SIZE;
+        }
+
+        function updateHUD() {
+            const total = gameState.p1.score + gameState.p2.score;
+            timerText.textContent = `${Math.max(0, Math.ceil(gameState.timeLeft))}s`;
+            totalScoreText.textContent = total;
+            p1ScoreText.textContent = gameState.p1.score;
+            p2ScoreText.textContent = gameState.p2.score;
+
+            if (gameState.timeLeft <= 10 && !gameState.gameOver) {
+                timerText.classList.add('text-rose-400');
+            } else {
+                timerText.classList.remove('text-rose-400');
+            }
+
+            if (gameState.gameOver) {
+                finalTotalText.textContent = total;
+                finalP1Text.textContent = gameState.p1.score;
+                finalP2Text.textContent = gameState.p2.score;
+                gameOverOverlay.classList.remove('hidden');
+            } else {
+                gameOverOverlay.classList.add('hidden');
+            }
+        }
+
+        function hostResetGame() {
+            gameState = {
+                p1: { x: 64, y: (WORLD_H - PLAYER_SIZE) / 2, score: 0, carryingDogId: null },
+                p2: { x: WORLD_W - 64 - PLAYER_SIZE, y: (WORLD_H - PLAYER_SIZE) / 2, score: 0, carryingDogId: null },
+                dogs: [],
+                timeLeft: GAME_DURATION,
+                gameOver: false
+            };
+            particles = [];
+            nextDogId = 1;
+            ensureFreeDogs();
+            lastTimerTick = Date.now();
+            updateHUD();
+
+            if (conn && conn.open) {
+                conn.send({ type: 'restart', state: gameState });
+            }
+            showToast('Valendo! Salvem os cachorrinhos! 🐶');
+        }
+
+        // --- PeerJS: Criar Sala (Host / J1) ---
+        createRoomBtn.addEventListener('click', () => {
+            destroyNetwork();
+            myRole = 'host';
+            currentCode = generateShortCode();
+            createRoomBtn.disabled = true;
+            joinRoomBtn.disabled = true;
+            setLobbyStatus('Criando sala na rede PeerJS...', 'amber');
+
+            try {
+                peer = new Peer(PEER_PREFIX + currentCode, PEER_CONFIG);
+            } catch (err) {
+                setLobbyStatus('Erro ao iniciar PeerJS.', 'rose');
+                createRoomBtn.disabled = false;
+                joinRoomBtn.disabled = false;
+                return;
+            }
+
+            peer.on('open', () => {
+                generatedCodeText.textContent = currentCode;
+                hostWaitingBox.classList.remove('hidden');
+                setLobbyStatus('Sala aberta! Envie o código para o Jogador 2.', 'emerald');
+            });
+
+            peer.on('connection', (incoming) => {
+                if (conn && conn.open) {
+                    incoming.close();
+                    return;
+                }
+                conn = incoming;
+                setupConnection();
+            });
+
+            peer.on('error', (err) => {
+                if (err.type === 'unavailable-id') {
+                    createRoomBtn.disabled = false;
+                    createRoomBtn.click();
+                } else {
+                    setLobbyStatus('Erro de rede: ' + (err.message || err.type), 'rose');
+                    createRoomBtn.disabled = false;
+                    joinRoomBtn.disabled = false;
+                }
+            });
+        });
+
+        // --- PeerJS: Entrar na Sala (Convidado / J2) ---
+        joinRoomBtn.addEventListener('click', () => {
+            const code = roomCodeInput.value.trim().toUpperCase();
+            if (code.length < 4) {
+                showToast('Digite os 4 caracteres do código.');
+                roomCodeInput.focus();
+                return;
+            }
+
+            destroyNetwork();
+            myRole = 'guest';
+            currentCode = code;
+            createRoomBtn.disabled = true;
+            joinRoomBtn.disabled = true;
+            setLobbyStatus(`Procurando sala ${code}...`, 'amber');
+
+            try {
+                peer = new Peer(PEER_CONFIG);
+            } catch (err) {
+                setLobbyStatus('Erro ao iniciar PeerJS.', 'rose');
+                createRoomBtn.disabled = false;
+                joinRoomBtn.disabled = false;
+                return;
+            }
+
+            peer.on('open', () => {
+                conn = peer.connect(PEER_PREFIX + code, { reliable: true });
+                setupConnection();
+
+                setTimeout(() => {
+                    if (myRole === 'guest' && (!conn || !conn.open) && gameScreen.classList.contains('hidden')) {
+                        setLobbyStatus('Tempo esgotado. Confira o código da sala.', 'rose');
+                        createRoomBtn.disabled = false;
+                        joinRoomBtn.disabled = false;
+                    }
+                }, 9000);
+            });
+
+            peer.on('error', (err) => {
+                if (err.type === 'peer-unavailable') {
+                    setLobbyStatus(`Sala "${code}" não encontrada.`, 'rose');
+                } else {
+                    setLobbyStatus('Falha ao conectar. Tente novamente.', 'rose');
+                }
+                createRoomBtn.disabled = false;
+                joinRoomBtn.disabled = false;
+            });
+        });
+
+        // --- Eventos da Conexão P2P ---
+        function setupConnection() {
+            conn.on('open', () => {
+                lobbyScreen.classList.add('hidden');
+                gameScreen.classList.remove('hidden');
+                gameRoomCode.textContent = currentCode;
+                p1Badge.classList.toggle('hidden', myRole !== 'host');
+                p2Badge.classList.toggle('hidden', myRole !== 'guest');
+                setConnStatus(true);
+                resizeCanvas();
+
+                if (myRole === 'host') {
+                    hostResetGame();
+                } else {
+                    updateHUD();
+                }
+
+                if (animationFrameId) cancelAnimationFrame(animationFrameId);
+                gameLoop();
+            });
+
+            conn.on('data', (data) => {
+                if (!data || typeof data !== 'object') return;
+
+                if (myRole === 'host') {
+                    if (data.type === 'p2_move' && !gameState.gameOver) {
+                        gameState.p2.x = data.x;
+                        gameState.p2.y = data.y;
+                        clampPlayer(gameState.p2);
+                    } else if (data.type === 'request_restart') {
+                        hostResetGame();
+                    }
+                } else {
+                    if (data.type === 'state') {
+                        // Preserva posição local imediata do J2 para sensação fluida
+                        const localX = gameState.p2.x;
+                        const localY = gameState.p2.y;
+                        gameState = data.state;
+                        if (!gameState.gameOver) {
+                            gameState.p2.x = localX;
+                            gameState.p2.y = localY;
+                        }
+                        updateHUD();
+                    } else if (data.type === 'dog_saved') {
+                        createSaveParticles(data.x, data.y);
+                        updateHUD();
+                    } else if (data.type === 'restart') {
+                        gameState = data.state;
+                        particles = [];
+                        updateHUD();
+                        showToast('Nova partida iniciada! 🐶');
+                    }
+                }
+            });
+
+            conn.on('close', () => {
+                setConnStatus(false);
+                showToast('O outro jogador desconectou.');
+            });
+        }
+
+        // --- Atualização do Jogo (Loop) ---
+        function update() {
+            const now = Date.now();
+
+            if (myRole === 'host') {
+                if (!gameState.gameOver) {
+                    // Cronômetro regressivo
+                    const dt = (now - lastTimerTick) / 1000;
+                    lastTimerTick = now;
+                    gameState.timeLeft = Math.max(0, gameState.timeLeft - dt);
+
+                    if (gameState.timeLeft <= 0) {
+                        gameState.gameOver = true;
+                        updateHUD();
+                    }
+
+                    // Movimento do Jogador 1 (Host)
+                    const p1 = gameState.p1;
+                    if (keys.up) p1.y -= MOVE_SPEED;
+                    if (keys.down) p1.y += MOVE_SPEED;
+                    if (keys.left) p1.x -= MOVE_SPEED;
+                    if (keys.right) p1.x += MOVE_SPEED;
+                    clampPlayer(p1);
+
+                    // Atualiza cachorrinhos (vagam ou seguem o jogador)
+                    for (const dog of gameState.dogs) {
+                        if (dog.carriedBy === 'p1') {
+                            dog.x = p1.x + PLAYER_SIZE / 2;
+                            dog.y = p1.y - 6;
+                        } else if (dog.carriedBy === 'p2') {
+                            dog.x = gameState.p2.x + PLAYER_SIZE / 2;
+                            dog.y = gameState.p2.y - 6;
+                        } else {
+                            // Cachorrinho livre vagando pela arena
+                            dog.x += dog.vx;
+                            dog.y += dog.vy;
+
+                            // Rebate nas bordas
+                            if (dog.x < 18 || dog.x > WORLD_W - 18) dog.vx *= -1;
+                            if (dog.y < 18 || dog.y > WORLD_H - 18) dog.vy *= -1;
+
+                            // Mudança aleatória suave de direção
+                            if (Math.random() < 0.025) {
+                                const ang = Math.random() * Math.PI * 2;
+                                const spd = 0.8 + Math.random() * 0.9;
+                                dog.vx = Math.cos(ang) * spd;
+                                dog.vy = Math.sin(ang) * spd;
+                            }
+                        }
+                    }
+
+                    // Verifica coleta de cachorrinho e entrega na casinha para ambos os jogadores
+                    ['p1', 'p2'].forEach((roleKey) => {
+                        const player = gameState[roleKey];
+                        const px = player.x + PLAYER_SIZE / 2;
+                        const py = player.y + PLAYER_SIZE / 2;
+
+                        // Se NÃO está carregando nenhum cachorro, tenta pegar o mais próximo
+                        if (!player.carryingDogId) {
+                            for (const dog of gameState.dogs) {
+                                if (!dog.carriedBy) {
+                                    const dist = Math.hypot(px - dog.x, py - dog.y);
+                                    if (dist < 28) {
+                                        dog.carriedBy = roleKey;
+                                        player.carryingDogId = dog.id;
+                                        break;
+                                    }
+                                }
+                            }
+                        } else {
+                            // Se ESTÁ carregando, verifica se encostou na casinha (🏠)
+                            const distHouse = Math.hypot(px - HOUSE_X, py - HOUSE_Y);
+                            if (distHouse < HOUSE_RADIUS + 18) {
+                                const savedId = player.carryingDogId;
+                                gameState.dogs = gameState.dogs.filter(d => d.id !== savedId);
+                                player.carryingDogId = null;
+                                player.score += 1;
+
+                                createSaveParticles(HOUSE_X, HOUSE_Y);
+                                ensureFreeDogs();
+                                updateHUD();
+
+                                if (conn && conn.open) {
+                                    conn.send({ type: 'dog_saved', x: HOUSE_X, y: HOUSE_Y });
+                                }
+                            }
+                        }
+                    });
+
+                    updateHUD();
+                }
+
+                // Sincroniza estado com o Jogador 2 (~30fps)
+                if (conn && conn.open && now - lastSendTime > 33) {
+                    lastSendTime = now;
+                    conn.send({ type: 'state', state: gameState });
+                }
+            } else if (myRole === 'guest' && !gameState.gameOver) {
+                const p2 = gameState.p2;
+                let moved = false;
+                if (keys.up) { p2.y -= MOVE_SPEED; moved = true; }
+                if (keys.down) { p2.y += MOVE_SPEED; moved = true; }
+                if (keys.left) { p2.x -= MOVE_SPEED; moved = true; }
+                if (keys.right) { p2.x += MOVE_SPEED; moved = true; }
+                clampPlayer(p2);
+
+                if (moved && conn && conn.open && now - lastSendTime > 33) {
+                    lastSendTime = now;
+                    conn.send({ type: 'p2_move', x: Math.round(p2.x), y: Math.round(p2.y) });
+                }
+            }
+
+            // Atualiza partículas
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.03;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+        }
+
+        // --- Renderização do Quintal, Casinha, Jogadores e Cachorros ---
+        function drawGrassBackground() {
+            ctx.fillStyle = '#15803d';
+            ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+            // Listras suaves de gramado
+            ctx.fillStyle = 'rgba(22, 163, 74, 0.45)';
+            const stripeW = 40;
+            for (let x = 0; x < WORLD_W; x += stripeW * 2) {
+                ctx.fillRect(x, 0, stripeW, WORLD_H);
+            }
+
+            // Área circular destacada ao redor da casinha
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(HOUSE_X, HOUSE_Y, HOUSE_RADIUS + 14, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(250, 204, 21, 0.16)';
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.setLineDash([6, 5]);
+            ctx.strokeStyle = 'rgba(253, 224, 71, 0.55)';
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function drawDogHouse() {
+            ctx.save();
+            ctx.font = '48px serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+            ctx.shadowBlur = 10;
+            ctx.fillText('🏠', HOUSE_X, HOUSE_Y);
+            ctx.restore();
+        }
+
+        function drawPlayer(p, color, glow, label) {
+            ctx.save();
+            ctx.shadowColor = glow;
+            ctx.shadowBlur = 14;
+
+            const r = 8;
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.moveTo(p.x + r, p.y);
+            ctx.lineTo(p.x + PLAYER_SIZE - r, p.y);
+            ctx.quadraticCurveTo(p.x + PLAYER_SIZE, p.y, p.x + PLAYER_SIZE, p.y + r);
+            ctx.lineTo(p.x + PLAYER_SIZE, p.y + PLAYER_SIZE - r);
+            ctx.quadraticCurveTo(p.x + PLAYER_SIZE, p.y + PLAYER_SIZE, p.x + PLAYER_SIZE - r, p.y + PLAYER_SIZE);
+            ctx.lineTo(p.x + r, p.y + PLAYER_SIZE);
+            ctx.quadraticCurveTo(p.x, p.y + PLAYER_SIZE, p.x, p.y + PLAYER_SIZE - r);
+            ctx.lineTo(p.x, p.y + r);
+            ctx.quadraticCurveTo(p.x, p.y, p.x + r, p.y);
+            ctx.closePath();
+            ctx.fill();
+
+            // Olhos
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = '#090d16';
+            const eyeY = p.y + PLAYER_SIZE * 0.38;
+            ctx.beginPath();
+            ctx.arc(p.x + PLAYER_SIZE * 0.32, eyeY, 2.8, 0, Math.PI * 2);
+            ctx.arc(p.x + PLAYER_SIZE * 0.68, eyeY, 2.8, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Etiqueta abaixo do personagem
+            ctx.font = 'bold 10px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(label, p.x + PLAYER_SIZE / 2, p.y + PLAYER_SIZE + 11);
+            ctx.restore();
+        }
+
+        function drawDog(dog) {
+            ctx.save();
+            ctx.font = dog.carriedBy ? '24px serif' : '28px serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.shadowColor = 'rgba(0,0,0,0.4)';
+            ctx.shadowBlur = 6;
+            ctx.fillText('🐶', dog.x, dog.y);
+            ctx.restore();
+        }
+
+        function draw() {
+            const scaleX = canvas.width / WORLD_W;
+            const scaleY = canvas.height / WORLD_H;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.save();
+            ctx.scale(scaleX, scaleY);
+
+            drawGrassBackground();
+            drawDogHouse();
+
+            // Desenha cachorros soltos
+            for (const dog of gameState.dogs) {
+                if (!dog.carriedBy) drawDog(dog);
+            }
+
+            // Desenha jogadores
+            drawPlayer(gameState.p1, '#22d3ee', 'rgba(34, 211, 238, 0.75)', 'J1');
+            drawPlayer(gameState.p2, '#f472b6', 'rgba(244, 114, 182, 0.75)', 'J2');
+
+            // Desenha cachorros no colo (por cima dos jogadores)
+            for (const dog of gameState.dogs) {
+                if (dog.carriedBy) drawDog(dog);
+            }
+
+            // Partículas de resgate
+            for (const p of particles) {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, p.life);
+                ctx.font = '18px serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(p.emoji, p.x, p.y);
+                ctx.restore();
+            }
+
+            ctx.restore();
+        }
+
+        function gameLoop() {
+            update();
+            draw();
+            animationFrameId = requestAnimationFrame(gameLoop);
+        }
+
+        function resizeCanvas() {
+            const rect = canvasContainer.getBoundingClientRect();
+            canvas.width = rect.width;
+            canvas.height = rect.height;
+        }
+
+        // --- Botões de Ação ---
+        function handleRestartClick() {
+            if (myRole === 'host') {
+                hostResetGame();
+            } else if (conn && conn.open) {
+                conn.send({ type: 'request_restart' });
+            }
+        }
+
+        restartTopBtn.addEventListener('click', handleRestartClick);
+        playAgainBtn.addEventListener('click', handleRestartClick);
+        copyLobbyCodeBtn.addEventListener('click', () => copyText(currentCode));
+        copyGameCodeBtn.addEventListener('click', () => copyText(currentCode));
+
+        leaveBtn.addEventListener('click', () => {
+            destroyNetwork();
+            if (animationFrameId) {
+                cancelAnimationFrame(animationFrameId);
+                animationFrameId = null;
+            }
+            keys.up = keys.down = keys.left = keys.right = false;
+            gameScreen.classList.add('hidden');
+            lobbyScreen.classList.remove('hidden');
+            hostWaitingBox.classList.add('hidden');
+            createRoomBtn.disabled = false;
+            joinRoomBtn.disabled = false;
+            setLobbyStatus('Pronto para conectar.', 'slate');
+        });
+
+        // --- Controles (Teclado e Touch/D-Pad) ---
+        function setBtnHighlight(btn, active) {
+            const cls = myRole === 'guest' ? 'active-p2' : 'active-p1';
+            btn.classList.toggle(cls, active);
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (gameScreen.classList.contains('hidden')) return;
+            const k = e.key.toLowerCase();
+            if (['arrowup', 'w'].includes(k)) { keys.up = true; setBtnHighlight(btnUp, true); e.preventDefault(); }
+            if (['arrowdown', 's'].includes(k)) { keys.down = true; setBtnHighlight(btnDown, true); e.preventDefault(); }
+            if (['arrowleft', 'a'].includes(k)) { keys.left = true; setBtnHighlight(btnLeft, true); e.preventDefault(); }
+            if (['arrowright', 'd'].includes(k)) { keys.right = true; setBtnHighlight(btnRight, true); e.preventDefault(); }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            const k = e.key.toLowerCase();
+            if (['arrowup', 'w'].includes(k)) { keys.up = false; setBtnHighlight(btnUp, false); }
+            if (['arrowdown', 's'].includes(k)) { keys.down = false; setBtnHighlight(btnDown, false); }
+            if (['arrowleft', 'a'].includes(k)) { keys.left = false; setBtnHighlight(btnLeft, false); }
+            if (['arrowright', 'd'].includes(k)) { keys.right = false; setBtnHighlight(btnRight, false); }
+        });
+
+        function bindControlButton(btn, dir) {
+            const start = (e) => { e.preventDefault(); keys[dir] = true; setBtnHighlight(btn, true); };
+            const end = (e) => { e.preventDefault(); keys[dir] = false; setBtnHighlight(btn, false); };
+
+            btn.addEventListener('mousedown', start);
+            btn.addEventListener('mouseup', end);
+            btn.addEventListener('mouseleave', end);
+            btn.addEventListener('touchstart', start, { passive: false });
+            btn.addEventListener('touchend', end, { passive: false });
+            btn.addEventListener('touchcancel', end, { passive: false });
+        }
+
+        bindControlButton(btnUp, 'up');
+        bindControlButton(btnDown, 'down');
+        bindControlButton(btnLeft, 'left');
+        bindControlButton(btnRight, 'right');
+
+        window.addEventListener('resize', resizeCanvas);
+    </script>
+</body>
+</html>
